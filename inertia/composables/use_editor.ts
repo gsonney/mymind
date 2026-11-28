@@ -1,0 +1,352 @@
+import { computed, getCurrentScope, onScopeDispose, ref, shallowRef } from 'vue'
+import type { ComputedRef, Ref } from 'vue'
+import type { MapDocument } from '#shared/map_document'
+import { ApiError, type MapApi } from '~/lib/api'
+import { History, type Snapshot } from '~/lib/history'
+import { layoutMap, lighterSide, type LayoutResult } from '~/lib/layout'
+import type { WidthOf } from '~/lib/text_measure'
+import * as tree from '~/lib/tree'
+import type { Dir, MoveTarget } from '~/lib/tree'
+
+export type SaveState = 'saved' | 'pending' | 'saving' | 'error' | 'conflict'
+
+interface SaveJob {
+  slug: string
+  doc: MapDocument
+}
+
+const RETRY_MS = 5000
+
+export function useEditor(api: MapApi, widthOf: WidthOf, opts: { debounceMs?: number } = {}) {
+  const debounceMs = opts.debounceMs ?? 800
+
+  const slug = ref<string | null>(null)
+  const doc = shallowRef<MapDocument | null>(null)
+  const selection = ref<string | null>(null)
+  const editingId = ref<string | null>(null)
+  const editReplace = ref(false)
+  const saveState = ref<SaveState>('saved')
+  const canUndo = ref(false)
+  const canRedo = ref(false)
+
+  const layout: ComputedRef<LayoutResult | null> = computed(() =>
+    doc.value ? layoutMap(doc.value, widthOf) : null
+  )
+
+  const histories = new Map<string, History>()
+  const hashes = new Map<string, string | null>()
+  // Nœud créé à l'instant et en cours de saisie : l'étape d'annulation n'est
+  // empilée qu'à la validation d'un texte non vide.
+  let creating: { id: string; before: Snapshot } | null = null
+
+  let pending: SaveJob | null = null
+  let inflight: Promise<void> | null = null
+  let timer: ReturnType<typeof setTimeout> | null = null
+
+  function history(): History | null {
+    return slug.value ? (histories.get(slug.value) ?? null) : null
+  }
+
+  function syncHistory() {
+    const h = history()
+    canUndo.value = h?.canUndo ?? false
+    canRedo.value = h?.canRedo ?? false
+  }
+
+  // --- Sauvegarde -----------------------------------------------------------
+
+  function clearTimer() {
+    if (timer) clearTimeout(timer)
+    timer = null
+  }
+
+  function schedule(ms: number) {
+    clearTimer()
+    timer = setTimeout(() => {
+      timer = null
+      void run()
+    }, ms)
+  }
+
+  function markDirty() {
+    if (!slug.value || !doc.value) return
+    pending = { slug: slug.value, doc: doc.value }
+    if (saveState.value === 'conflict') return
+    saveState.value = inflight ? 'saving' : 'pending'
+    if (!inflight) schedule(debounceMs)
+  }
+
+  async function run(): Promise<void> {
+    if (inflight || !pending || saveState.value === 'conflict') return
+    const job = pending
+    pending = null
+    saveState.value = 'saving'
+    inflight = (async () => {
+      try {
+        const result = await api.save(job.slug, job.doc, hashes.get(job.slug) ?? null)
+        hashes.set(job.slug, result.hash)
+        saveState.value = pending ? 'pending' : 'saved'
+      } catch (error) {
+        pending = pending ?? job
+        if (error instanceof ApiError && error.status === 409) {
+          saveState.value = 'conflict'
+        } else {
+          saveState.value = 'error'
+          schedule(RETRY_MS)
+        }
+      }
+    })()
+    await inflight
+    inflight = null
+    if (pending && saveState.value === 'pending') await run()
+  }
+
+  async function flush(): Promise<void> {
+    clearTimer()
+    while (inflight || pending) {
+      if (saveState.value === 'conflict') return
+      if (inflight) await inflight
+      else await run()
+      if (saveState.value === 'error' || saveState.value === 'conflict') return
+    }
+  }
+
+  async function resolveConflict(mode: 'reload' | 'keep'): Promise<void> {
+    if (saveState.value !== 'conflict') return
+    const target = pending?.slug ?? slug.value
+    if (!target) return
+    if (mode === 'keep') {
+      hashes.set(target, null)
+      saveState.value = 'pending'
+      await flush()
+      return
+    }
+    pending = null
+    const loaded = await api.get(target)
+    hashes.set(target, loaded.hash)
+    histories.get(target)?.clear()
+    if (slug.value === target) {
+      doc.value = loaded.doc
+      selection.value = loaded.doc.root.id
+      editingId.value = null
+      creating = null
+    }
+    saveState.value = 'saved'
+    syncHistory()
+  }
+
+  // --- Ouverture ------------------------------------------------------------
+
+  async function open(next: string): Promise<void> {
+    await flush()
+    const loaded = await api.get(next)
+    // Un conflit non résolu sur la carte quittée est abandonné.
+    pending = null
+    clearTimer()
+    slug.value = next
+    doc.value = loaded.doc
+    hashes.set(next, loaded.hash)
+    if (!histories.has(next)) histories.set(next, new History())
+    selection.value = loaded.doc.root.id
+    editingId.value = null
+    creating = null
+    saveState.value = 'saved'
+    syncHistory()
+  }
+
+  // --- Modifications --------------------------------------------------------
+
+  function validSelection(next: MapDocument, id: string | null): string {
+    return id && tree.findNode(next.root, id) ? id : next.root.id
+  }
+
+  function commitCreating() {
+    if (!creating) return
+    history()?.push(creating.before)
+    creating = null
+  }
+
+  /** Applique un nouveau doc en empilant l'état précédent. */
+  function apply(next: MapDocument, nextSelection?: string): boolean {
+    const current = doc.value
+    if (!current || next === current) return false
+    commitCreating()
+    history()?.push({ doc: current, selection: selection.value })
+    doc.value = next
+    selection.value = validSelection(next, nextSelection ?? selection.value)
+    syncHistory()
+    markDirty()
+    return true
+  }
+
+  function select(id: string) {
+    if (doc.value && tree.findNode(doc.value.root, id)) selection.value = id
+  }
+
+  function startEdit(id: string, replace = false) {
+    if (!doc.value || !tree.findNode(doc.value.root, id)) return
+    selection.value = id
+    editingId.value = id
+    editReplace.value = replace
+  }
+
+  function commitEdit(text: string) {
+    const id = editingId.value
+    if (!id || !doc.value) return
+    editingId.value = null
+    if (creating?.id === id) {
+      if (text.trim() === '') {
+        const { before } = creating
+        creating = null
+        doc.value = before.doc
+        selection.value = validSelection(before.doc, before.selection)
+        markDirty()
+        return
+      }
+      commitCreating()
+      doc.value = tree.setText(doc.value, id, text)
+      syncHistory()
+      markDirty()
+      return
+    }
+    const node = tree.findNode(doc.value.root, id)
+    if (!node || node.text === text) return
+    apply(tree.setText(doc.value, id, text))
+  }
+
+  function cancelEdit() {
+    const id = editingId.value
+    if (!id) return
+    if (creating?.id === id) return commitEdit('')
+    editingId.value = null
+  }
+
+  function startCreate(result: { doc: MapDocument; id: string }) {
+    if (!doc.value || result.doc === doc.value) return
+    commitCreating()
+    creating = { id: result.id, before: { doc: doc.value, selection: selection.value } }
+    doc.value = result.doc
+    markDirty()
+    startEdit(result.id, true)
+  }
+
+  function addChild() {
+    if (!doc.value || !selection.value) return
+    const parentId = selection.value
+    const side = parentId === doc.value.root.id ? lighterSide(doc.value, widthOf) : undefined
+    startCreate(tree.addChild(doc.value, parentId, side))
+  }
+
+  function addSibling() {
+    if (!doc.value || !selection.value) return
+    const isRoot = selection.value === doc.value.root.id
+    startCreate(
+      isRoot
+        ? tree.addChild(doc.value, selection.value, lighterSide(doc.value, widthOf))
+        : tree.addSibling(doc.value, selection.value)
+    )
+  }
+
+  function remove() {
+    if (!doc.value || !selection.value) return
+    const result = tree.removeNode(doc.value, selection.value)
+    editingId.value = null
+    creating = null
+    apply(result.doc, result.selection)
+  }
+
+  function toggleCollapse() {
+    if (doc.value && selection.value) apply(tree.toggleCollapse(doc.value, selection.value))
+  }
+
+  function moveSibling(delta: -1 | 1) {
+    if (doc.value && selection.value) apply(tree.moveSibling(doc.value, selection.value, delta))
+  }
+
+  function moveNode(id: string, target: MoveTarget) {
+    if (doc.value) apply(tree.moveNode(doc.value, id, target))
+  }
+
+  function navigate(dir: Dir) {
+    if (doc.value && selection.value) selection.value = tree.navigate(doc.value, selection.value, dir)
+  }
+
+  function travel(direction: 'undo' | 'redo') {
+    const h = history()
+    if (!h || !doc.value) return
+    commitCreating()
+    editingId.value = null
+    const snapshot = h[direction]({ doc: doc.value, selection: selection.value })
+    if (!snapshot) return
+    doc.value = snapshot.doc
+    selection.value = validSelection(snapshot.doc, snapshot.selection)
+    syncHistory()
+    markDirty()
+  }
+
+  const undo = () => travel('undo')
+  const redo = () => travel('redo')
+
+  function restore(restored: MapDocument) {
+    apply(restored)
+  }
+
+  function rename(title: string) {
+    const current = doc.value
+    if (!current || current.title === title) return
+    const root =
+      current.root.text === current.title ? { ...current.root, text: title } : current.root
+    apply({ ...current, title, root })
+  }
+
+  // --- Fermeture de page ----------------------------------------------------
+
+  function onBeforeUnload() {
+    if (pending && saveState.value !== 'conflict') {
+      const job = pending
+      void api
+        .save(job.slug, job.doc, hashes.get(job.slug) ?? null, { keepalive: true })
+        .catch(() => {})
+    }
+  }
+
+  if (typeof window !== 'undefined') {
+    window.addEventListener('beforeunload', onBeforeUnload)
+    if (getCurrentScope()) {
+      onScopeDispose(() => {
+        window.removeEventListener('beforeunload', onBeforeUnload)
+        clearTimer()
+      })
+    }
+  }
+
+  return {
+    slug: slug as Ref<string | null>,
+    doc: doc as Ref<MapDocument | null>,
+    selection,
+    editingId,
+    editReplace,
+    saveState,
+    layout,
+    canUndo,
+    canRedo,
+    open,
+    flush,
+    select,
+    startEdit,
+    commitEdit,
+    cancelEdit,
+    addChild,
+    addSibling,
+    remove,
+    toggleCollapse,
+    moveSibling,
+    moveNode,
+    navigate,
+    undo,
+    redo,
+    restore,
+    rename,
+    resolveConflict,
+  }
+}
