@@ -1,6 +1,7 @@
 import router from '@adonisjs/core/services/router'
 
 const MapsController = () => import('#controllers/maps_controller')
+const MapVersionsController = () => import('#controllers/map_versions_controller')
 
 router.on('/').renderInertia('home', {}).as('home')
 
@@ -13,5 +14,8 @@ router
     router.put('/:slug', [MapsController, 'update'])
     router.delete('/:slug', [MapsController, 'destroy'])
     router.post('/:slug/duplicate', [MapsController, 'duplicate'])
+    router.get('/:slug/versions', [MapVersionsController, 'index'])
+    router.get('/:slug/versions/:sha', [MapVersionsController, 'show'])
+    router.post('/:slug/versions', [MapVersionsController, 'store'])
   })
   .prefix('/api/maps')
