@@ -155,4 +155,27 @@ test.group('MapVersions', () => {
       assert.include((error as Error).message, 'refusé par le hook')
     }
   })
+
+  test('cas clés avec un git localisé en français', async ({ assert, cleanup }) => {
+    const saved = { LANG: process.env.LANG, LANGUAGE: process.env.LANGUAGE }
+    process.env.LANG = 'fr_FR.UTF-8'
+    process.env.LANGUAGE = 'fr'
+    cleanup(async () => {
+      for (const [k, v] of Object.entries(saved)) {
+        if (v === undefined) delete process.env[k]
+        else process.env[k] = v
+      }
+    })
+    const plain = await tempDir(cleanup, false)
+    assert.isFalse(await new MapVersions(plain).isRepo())
+    const dir = await tempDir(cleanup, true)
+    const versions = new MapVersions(dir)
+    assert.deepEqual(await versions.list('carte'), [])
+    await writeMap(dir, 'Un')
+    assert.equal((await versions.commit('carte', 'Première')).status, 'committed')
+    assert.deepEqual(await versions.commit('carte', 'Rien'), { status: 'unchanged' })
+    await run('git', ['rm', '--cached', '-q', 'carte.json'], { cwd: dir })
+    assert.deepEqual(await versions.commit('carte', 'Rien'), { status: 'unchanged' })
+    assert.lengthOf(await versions.list('carte'), 1)
+  })
 })

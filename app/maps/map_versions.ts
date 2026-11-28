@@ -21,7 +21,7 @@ export class MapVersions {
       const { stdout } = await run('git', args, {
         cwd: this.dir,
         maxBuffer: 64 * 1024 * 1024,
-        env: { ...process.env, GIT_TERMINAL_PROMPT: '0' },
+        env: { ...process.env, GIT_TERMINAL_PROMPT: '0', LC_ALL: 'C' },
       })
       return stdout
     } catch (error) {
@@ -40,21 +40,23 @@ export class MapVersions {
     }
   }
 
-  /** Contenu de HEAD:<fichier>, ou null si HEAD ou le fichier n'existe pas encore. */
-  private async headContent(file: string): Promise<string | null> {
+  /** Vrai si HEAD existe (au moins un commit). Sonde par code de sortie, indépendante de la langue. */
+  private async hasHead(): Promise<boolean> {
     try {
-      return await this.git(['show', `HEAD:./${file}`])
+      await this.git(['rev-parse', '--verify', '-q', 'HEAD'])
+      return true
     } catch (error) {
-      if (
-        error instanceof GitCommandError &&
-        /exists on disk, but not in|does not exist in|invalid object name|unknown revision|bad revision|ambiguous argument/.test(
-          error.stderr
-        )
-      ) {
-        return null
-      }
+      if (error instanceof GitCommandError && error.exitCode === 1) return false
       throw error
     }
+  }
+
+  /** Contenu de HEAD:<fichier>, ou null si HEAD ou le fichier n'existe pas encore. */
+  private async headContent(file: string): Promise<string | null> {
+    if (!(await this.hasHead())) return null
+    const listed = await this.git(['ls-tree', '--name-only', 'HEAD', '--', file])
+    if (listed.trim() === '') return null
+    return this.git(['show', `HEAD:./${file}`])
   }
 
   private fileFor(slug: string): string {
@@ -72,9 +74,8 @@ export class MapVersions {
     try {
       return (await this.git(['rev-parse', '--is-inside-work-tree'])).trim() === 'true'
     } catch (error) {
-      if (error instanceof GitCommandError && /not a git repository/i.test(error.stderr)) {
-        return false
-      }
+      // rev-parse sort avec 128 hors d'un dépôt
+      if (error instanceof GitCommandError && error.exitCode === 128) return false
       throw error
     }
   }
@@ -92,15 +93,8 @@ export class MapVersions {
 
   async list(slug: string): Promise<MapVersion[]> {
     const file = this.fileFor(slug)
-    let out: string
-    try {
-      out = await this.git(['log', '--format=%H%x1f%aI%x1f%s', '--', file])
-    } catch (error) {
-      if (error instanceof GitCommandError && /does not have any commits/.test(error.stderr)) {
-        return []
-      }
-      throw error
-    }
+    if (!(await this.hasHead())) return []
+    const out = await this.git(['log', '--format=%H%x1f%aI%x1f%s', '--', file])
     return out
       .split('\n')
       .filter((line) => line !== '')
@@ -138,16 +132,12 @@ export class MapVersions {
     if ((await this.headContent(file)) === current) return { status: 'unchanged' }
     await this.git(['add', '--', file])
     try {
-      await this.git(['commit', '-m', message.trim(), '--', file])
+      await this.git(['diff', '--cached', '--quiet', '--', file])
+      return { status: 'unchanged' } // rien d'indexé pour ce fichier
     } catch (error) {
-      if (
-        error instanceof GitCommandError &&
-        /nothing (added )?to commit|no changes added/.test(error.stdout + error.stderr)
-      ) {
-        return { status: 'unchanged' }
-      }
-      throw error
+      if (!(error instanceof GitCommandError && error.exitCode === 1)) throw error
     }
+    await this.git(['commit', '-m', message.trim(), '--', file])
     return { status: 'committed', sha: (await this.git(['rev-parse', 'HEAD'])).trim() }
   }
 }
