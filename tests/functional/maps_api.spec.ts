@@ -27,8 +27,19 @@ test.group('API /api/maps', (group) => {
     const previous = env.get('MAPS_DIR')
     env.set('MAPS_DIR', dir)
     return async () => {
-      env.set('MAPS_DIR', previous as string)
+      if (previous === undefined) {
+        env.set('MAPS_DIR', undefined as unknown as string)
+        delete process.env.MAPS_DIR
+      } else {
+        env.set('MAPS_DIR', previous)
+      }
       await rm(dir, { recursive: true, force: true })
+    }
+  })
+
+  group.teardown(async () => {
+    if (env.get('MAPS_DIR') === 'undefined' || process.env.MAPS_DIR === 'undefined') {
+      throw new Error('MAPS_DIR a été restauré à la chaîne "undefined"')
     }
   })
 
