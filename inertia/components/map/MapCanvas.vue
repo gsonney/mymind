@@ -20,6 +20,7 @@ const emit = defineEmits<{
   (e: 'edit', id: string): void
   (e: 'dragNode', id: string, point: { x: number; y: number }): void
   (e: 'dropNode', id: string, point: { x: number; y: number }): void
+  (e: 'cancelDrag'): void
 }>()
 
 const MIN_ZOOM = 0.2
@@ -32,6 +33,8 @@ const pan = ref({ x: 0, y: 0 })
 const size = ref({ w: 800, h: 600 })
 const grabbing = ref(false)
 const spaceDown = ref(false)
+/** Vrai si un déplacement du fond a eu lieu pendant que Espace était maintenu (le repli ne doit pas se déclencher). */
+const panned = ref(false)
 let hasCentered = false
 const dragState = ref<{ id: string; point: { x: number; y: number } } | null>(null)
 
@@ -131,6 +134,7 @@ function onPointerMove(e: PointerEvent) {
   const dy = e.clientY - panStart.py
   if (!panStart.moved && Math.hypot(dx, dy) < DRAG_THRESHOLD) return
   panStart.moved = true
+  if (spaceDown.value) panned.value = true
   grabbing.value = true
   pan.value = { x: panStart.ox + dx, y: panStart.oy + dy }
 }
@@ -163,10 +167,14 @@ function onDragMove(e: PointerEvent) {
   emit('dragNode', drag.id, point)
 }
 
-function onDragEnd(e: PointerEvent) {
+function removeDragListeners() {
   window.removeEventListener('pointermove', onDragMove)
   window.removeEventListener('pointerup', onDragEnd)
   window.removeEventListener('pointercancel', onDragEnd)
+}
+
+function onDragEnd(e: PointerEvent) {
+  removeDragListeners()
   if (drag?.active && e.type === 'pointerup') emit('dropNode', drag.id, toMap(e.clientX, e.clientY))
   drag = null
   dragState.value = null
@@ -176,8 +184,15 @@ function onDragEnd(e: PointerEvent) {
 const isTyping = (t: EventTarget | null) =>
   t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))
 function onKeyDown(e: KeyboardEvent) {
+  if (e.key === 'Escape' && drag?.active) {
+    removeDragListeners()
+    drag = null
+    dragState.value = null
+    emit('cancelDrag')
+    return
+  }
   if (e.code !== 'Space' || isTyping(e.target)) return
-  e.preventDefault()
+  if (!e.repeat) panned.value = false
   spaceDown.value = true
 }
 function onKeyUp(e: KeyboardEvent) {
@@ -225,7 +240,7 @@ watch(
   }
 )
 
-defineExpose({ center, toMap, toScreen, zoom })
+defineExpose({ center, toMap, toScreen, zoom, panned })
 </script>
 
 <template>

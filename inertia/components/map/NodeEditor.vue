@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref } from 'vue'
-import { typedSeed } from '~/composables/use_keyboard'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { editorFocused, typedSeed } from '~/composables/use_keyboard'
 import type { LaidNode } from '~/lib/layout'
 import { branchColor, nodeStyle, type ThemeName } from '~/lib/palette'
 import { canvasWidthOf, measureNode, NODE_METRICS } from '~/lib/text_measure'
@@ -26,10 +26,12 @@ let done = false
 const metrics = computed(() => NODE_METRICS[Math.min(props.node.depth, 2) as 0 | 1 | 2])
 const color = computed(() => branchColor(props.theme, Math.max(0, props.node.branch)))
 const style = computed(() => nodeStyle(props.theme, props.node.depth, color.value))
-const size = computed(() => {
-  const m = measureNode(draft.value, props.node.depth, canvasWidthOf())
-  return { w: Math.max(m.w, props.node.w), h: Math.max(m.h, props.node.h) }
-})
+const measured = computed(() => measureNode(draft.value, props.node.depth, canvasWidthOf()))
+// +2 px de marge : évite qu'un arrondi fasse re-couper une ligne autrement que la mesure
+const size = computed(() => ({
+  w: Math.max(measured.value.w, props.node.w) + 2,
+  h: Math.max(measured.value.h, props.node.h),
+}))
 const background = computed(() => {
   const s = style.value
   if (s.fillOpacity >= 1) return s.fill
@@ -46,7 +48,7 @@ const boxStyle = computed(() => {
     transform: `translate(-50%, -50%) scale(${props.zoom})`,
     font: metrics.value.font,
     lineHeight: `${metrics.value.lineH}px`,
-    padding: `${(size.value.h - draft.value.split('\n').length * metrics.value.lineH) / 2}px ${metrics.value.padX}px`,
+    padding: `${(size.value.h - measured.value.lines.length * metrics.value.lineH) / 2}px ${metrics.value.padX}px`,
     color: style.value.text,
     background: background.value,
     borderRadius: `${Math.min(style.value.rx, size.value.h / 2)}px`,
@@ -63,7 +65,7 @@ function finish(commit: boolean) {
 
 function onKeyDown(e: KeyboardEvent) {
   e.stopPropagation()
-  if (e.isComposing) return
+  if (e.isComposing || e.keyCode === 229) return
   if (e.key === 'Enter' && !e.shiftKey) {
     e.preventDefault()
     finish(true)
@@ -73,14 +75,18 @@ function onKeyDown(e: KeyboardEvent) {
   }
 }
 
-onMounted(async () => {
+onMounted(() => {
   draft.value = props.replace ? typedSeed.value : props.text
   typedSeed.value = ''
-  await nextTick()
   const el = area.value
   if (!el) return
-  el.focus()
+  el.value = draft.value
+  el.focus() // synchrone : une touche morte / composition en cours atterrit ici
   el.setSelectionRange(draft.value.length, draft.value.length)
+  editorFocused.value = true
+})
+onBeforeUnmount(() => {
+  editorFocused.value = false
 })
 </script>
 
@@ -110,6 +116,8 @@ onMounted(async () => {
   overflow: hidden;
   text-align: center;
   white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: normal;
   caret-color: currentColor;
   transform-origin: center;
 }
