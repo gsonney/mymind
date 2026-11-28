@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import type { LayoutResult } from '~/lib/layout'
-import type { ThemeName } from '~/lib/palette'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import type { LaidNode, LayoutResult } from '~/lib/layout'
+import { branchColor, type ThemeName } from '~/lib/palette'
 import MapEdges from './MapEdges.vue'
 import MapNode from './MapNode.vue'
 import SvgDefs from './SvgDefs.vue'
@@ -13,6 +13,7 @@ const props = defineProps<{
   selection: string | null
   editingId: string | null
   readonly?: boolean
+  dropTarget?: { parentId: string; indicator: { x: number; y: number; w: number } } | null
 }>()
 const emit = defineEmits<{
   (e: 'select', id: string | null): void
@@ -32,6 +33,22 @@ const size = ref({ w: 800, h: 600 })
 const grabbing = ref(false)
 const spaceDown = ref(false)
 let hasCentered = false
+const dragState = ref<{ id: string; point: { x: number; y: number } } | null>(null)
+
+const ghost = computed<LaidNode | null>(() => {
+  const d = dragState.value
+  const n = d && props.layout?.nodes.get(d.id)
+  return n && d ? { ...n, x: d.point.x - n.w / 2, y: d.point.y } : null
+})
+const indicator = computed(() => {
+  const t = props.dropTarget
+  const l = props.layout
+  if (!t || !l || !dragState.value) return null
+  const parent = l.nodes.get(t.parentId)
+  const own = l.nodes.get(dragState.value.id)
+  const branch = parent && parent.branch >= 0 ? parent.branch : (own?.branch ?? 0)
+  return { ...t.indicator, color: branchColor(props.theme, Math.max(0, branch)) }
+})
 
 const clamp = (z: number) => Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, z))
 
@@ -141,7 +158,9 @@ function onDragMove(e: PointerEvent) {
   if (!drag) return
   if (!drag.active && Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) < DRAG_THRESHOLD) return
   drag.active = true
-  emit('dragNode', drag.id, toMap(e.clientX, e.clientY))
+  const point = toMap(e.clientX, e.clientY)
+  dragState.value = { id: drag.id, point }
+  emit('dragNode', drag.id, point)
 }
 
 function onDragEnd(e: PointerEvent) {
@@ -150,6 +169,7 @@ function onDragEnd(e: PointerEvent) {
   window.removeEventListener('pointercancel', onDragEnd)
   if (drag?.active && e.type === 'pointerup') emit('dropNode', drag.id, toMap(e.clientX, e.clientY))
   drag = null
+  dragState.value = null
 }
 
 // ---- Espace + glisser
@@ -233,6 +253,21 @@ defineExpose({ center, toMap, toScreen, zoom })
           :editing="editingId === id"
           @press="onNodePress"
           @edit="(nid) => emit('edit', nid)"
+        />
+        <g v-if="ghost" class="drag-ghost" opacity="0.55" pointer-events="none">
+          <MapNode :node="ghost" :theme="theme" :selected="false" :editing="false" />
+        </g>
+        <rect
+          v-if="indicator"
+          class="drop-indicator"
+          :x="indicator.x"
+          :y="indicator.y - 1.5"
+          :width="indicator.w"
+          height="3"
+          rx="1.5"
+          :fill="indicator.color"
+          :filter="`url(#${theme}-glow)`"
+          pointer-events="none"
         />
       </g>
     </svg>
