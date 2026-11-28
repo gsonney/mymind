@@ -3,6 +3,8 @@
   --f-body: 'Inter', system-ui, sans-serif;
 }
 
+/* Nuit par défaut (repli si data-theme n'est pas encore posé) */
+:root,
 [data-theme='nuit'] {
   color-scheme: dark;
   --bg-app: #090c1a;

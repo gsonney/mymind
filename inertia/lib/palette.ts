@@ -27,7 +27,11 @@ export function branchColor(theme: ThemeName, branch: number): string {
   return colors[branch % colors.length]
 }
 
-/** Style d'un nœud : profondeur 0 = racine (pastille), 1 = branche, ≥ 2 = feuille. */
+/**
+ * Style d'un nœud : profondeur 0 = racine (pastille), 1 = branche, ≥ 2 = feuille.
+ * Racine : le fill renvoyé est un repli ; le rendu doit utiliser `url(#<theme>-rootFill)` (SvgDefs).
+ * Les arêtes (toutes) reçoivent le filtre `url(#<theme>-glow)`, en plus des nœuds où `glow` est vrai.
+ */
 export function nodeStyle(theme: ThemeName, depth: number, color: string): NodeStyle {
   if (depth === 0) {
     return {

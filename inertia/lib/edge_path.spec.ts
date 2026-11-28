@@ -4,6 +4,7 @@ import { edgeAnchors, edgeWidths, taperPath } from './edge_path'
 describe('edge_path', () => {
   it('edgeWidths', () => {
     expect(edgeWidths(1)).toEqual([11, 3.6])
+    expect(edgeWidths(2)).toEqual([4.2, 1.4])
     expect(edgeWidths(3)).toEqual([4.2, 1.4])
   })
   it('taperPath est une forme pleine à deux courbes', () => {

@@ -18,6 +18,27 @@ describe('palette', () => {
     expect(s.text).toBe('#ffffff')
     expect(s.glow).toBe(true)
   })
+  it('nodeStyle racine : pastille avec halo', () => {
+    const s = nodeStyle('nuit', 0, '#7c8cff')
+    expect(s.text).toBe('#ffffff')
+    expect(s.glow).toBe(true)
+  })
+  it('nodeStyle nuit : branche translucide', () => {
+    const s = nodeStyle('nuit', 1, '#7c8cff')
+    expect(s.fillOpacity).toBe(0.16)
+    expect(s.strokeOpacity).toBe(0.9)
+    expect(s.strokeWidth).toBe(1.2)
+    expect(s.text).toBe('#f1f3ff')
+    expect(s.glow).toBe(true)
+  })
+  it('nodeStyle jour : feuille blanche', () => {
+    const s = nodeStyle('jour', 2, '#5b6cff')
+    expect(s.fill).toBe('#ffffff')
+    expect(s.fillOpacity).toBe(1)
+    expect(s.strokeOpacity).toBe(0.55)
+    expect(s.text).toBe('#262c3d')
+    expect(s.glow).toBe(false)
+  })
   it('nodeStyle nuit : feuille sans halo', () => {
     const s = nodeStyle('nuit', 3, '#7c8cff')
     expect(s.fill).toBe('#ffffff')

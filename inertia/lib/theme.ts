@@ -23,6 +23,12 @@ function apply(value: ThemeName) {
   document.documentElement.dataset.theme = value
 }
 
+/** Réinitialise le singleton (tests uniquement). */
+export function __resetThemeForTests() {
+  initialized = false
+  theme.value = 'nuit'
+}
+
 export function useTheme(): { theme: Ref<ThemeName>; toggle(): void } {
   if (!initialized) {
     initialized = true
