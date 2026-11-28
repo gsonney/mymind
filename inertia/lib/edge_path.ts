@@ -12,7 +12,7 @@ export interface Box {
 type Point = { x: number; y: number }
 
 export function edgeWidths(childDepth: number): [number, number] {
-  return childDepth === 1 ? [11, 3.6] : [4.2, 1.4]
+  return childDepth === 1 ? [12, 4] : [4.6, 1.5]
 }
 
 /** Forme pleine effilée : deux Bézier horizontales de largeur w0 (départ) à w1 (arrivée). */
@@ -30,7 +30,7 @@ export function edgeAnchors(parent: Box, child: Box): { from: Point; to: Point }
   const dir = child.side === 'left' ? -1 : 1
   const from =
     parent.side === null
-      ? parent.x + parent.w / 2 + dir * (parent.w / 2 - 14)
+      ? parent.x + parent.w / 2 + dir * (parent.w / 2 - 15)
       : parent.side === 'right'
         ? parent.x + parent.w - 4
         : parent.x + 4

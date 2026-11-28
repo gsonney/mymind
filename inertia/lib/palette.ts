@@ -54,7 +54,7 @@ export function nodeStyle(theme: ThemeName, depth: number, color: string): NodeS
           strokeOpacity: 0.9,
           strokeWidth: 1.2,
           text: '#f1f3ff',
-          rx: 10,
+          rx: 11,
           glow: true,
         }
       : {
@@ -64,7 +64,7 @@ export function nodeStyle(theme: ThemeName, depth: number, color: string): NodeS
           strokeOpacity: 0,
           strokeWidth: 0,
           text: '#ffffff',
-          rx: 10,
+          rx: 11,
           glow: true,
         }
   }
@@ -76,7 +76,7 @@ export function nodeStyle(theme: ThemeName, depth: number, color: string): NodeS
         strokeOpacity: 0.4,
         strokeWidth: 1,
         text: '#c9cef0',
-        rx: 8,
+        rx: 9,
         glow: false,
       }
     : {
@@ -86,7 +86,7 @@ export function nodeStyle(theme: ThemeName, depth: number, color: string): NodeS
         strokeOpacity: 0.55,
         strokeWidth: 1.2,
         text: '#262c3d',
-        rx: 8,
+        rx: 9,
         glow: false,
       }
 }

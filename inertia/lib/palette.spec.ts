@@ -44,7 +44,7 @@ describe('palette', () => {
     expect(s.fill).toBe('#ffffff')
     expect(s.fillOpacity).toBe(0.04)
     expect(s.stroke).toBe('#7c8cff')
-    expect(s.rx).toBe(8)
+    expect(s.rx).toBe(9)
     expect(s.glow).toBe(false)
   })
 })

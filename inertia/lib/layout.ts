@@ -21,7 +21,7 @@ export interface LayoutResult {
   bounds: { x0: number; y0: number; x1: number; y1: number }
 }
 
-export const SPACING = { rootGap: 64, levelGap: 40, leafStep: 34, groupGap: 24 }
+export const SPACING = { rootGap: 70, levelGap: 44, leafStep: 37, groupGap: 26 }
 
 function countDesc(node: MapNode): number {
   return node.children.reduce((s, c) => s + 1 + countDesc(c), 0)
