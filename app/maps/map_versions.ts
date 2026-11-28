@@ -1,9 +1,9 @@
 import { execFile } from 'node:child_process'
-import { readFile } from 'node:fs/promises'
+import { readFile, stat } from 'node:fs/promises'
 import { promisify } from 'node:util'
 import { MapValidationError, validateMapDocument } from '#shared/map_document'
 import type { MapDocument, MapVersion } from '#shared/map_document'
-import { MapNotFoundError } from './errors.js'
+import { GitCommandError, MapNotFoundError } from './errors.js'
 import { MapStore } from './map_store.js'
 
 const run = promisify(execFile)
@@ -17,12 +17,44 @@ export class MapVersions {
   constructor(private dir: string) {}
 
   private async git(args: string[]): Promise<string> {
-    const { stdout } = await run('git', args, {
-      cwd: this.dir,
-      maxBuffer: 64 * 1024 * 1024,
-      env: { ...process.env, GIT_TERMINAL_PROMPT: '0' },
-    })
-    return stdout
+    try {
+      const { stdout } = await run('git', args, {
+        cwd: this.dir,
+        maxBuffer: 64 * 1024 * 1024,
+        env: { ...process.env, GIT_TERMINAL_PROMPT: '0' },
+      })
+      return stdout
+    } catch (error) {
+      const e = error as {
+        code?: number | string
+        stderr?: string
+        stdout?: string
+        message: string
+      }
+      const stderr = String(e.stderr ?? '')
+      const stdout = String(e.stdout ?? '')
+      const firstLine =
+        [stderr, stdout, e.message].map((t) => t.trim().split('\n')[0]).find((l) => l) ??
+        'erreur inconnue'
+      throw new GitCommandError(firstLine, e.code, stderr, stdout)
+    }
+  }
+
+  /** Contenu de HEAD:<fichier>, ou null si HEAD ou le fichier n'existe pas encore. */
+  private async headContent(file: string): Promise<string | null> {
+    try {
+      return await this.git(['show', `HEAD:./${file}`])
+    } catch (error) {
+      if (
+        error instanceof GitCommandError &&
+        /exists on disk, but not in|does not exist in|invalid object name|unknown revision|bad revision|ambiguous argument/.test(
+          error.stderr
+        )
+      ) {
+        return null
+      }
+      throw error
+    }
   }
 
   private fileFor(slug: string): string {
@@ -33,9 +65,17 @@ export class MapVersions {
   /** Vrai si le dossier des cartes est dans un dépôt git (racine ou sous-dossier). */
   async isRepo(): Promise<boolean> {
     try {
-      return (await this.git(['rev-parse', '--is-inside-work-tree'])).trim() === 'true'
+      await stat(this.dir)
     } catch {
       return false
+    }
+    try {
+      return (await this.git(['rev-parse', '--is-inside-work-tree'])).trim() === 'true'
+    } catch (error) {
+      if (error instanceof GitCommandError && /not a git repository/i.test(error.stderr)) {
+        return false
+      }
+      throw error
     }
   }
 
@@ -44,8 +84,9 @@ export class MapVersions {
     try {
       await this.git(['ls-files', '--error-unmatch', '--', file])
       return true
-    } catch {
-      return false
+    } catch (error) {
+      if (error instanceof GitCommandError && error.exitCode === 1) return false
+      throw error
     }
   }
 
@@ -54,8 +95,11 @@ export class MapVersions {
     let out: string
     try {
       out = await this.git(['log', '--format=%H%x1f%aI%x1f%s', '--', file])
-    } catch {
-      return []
+    } catch (error) {
+      if (error instanceof GitCommandError && /does not have any commits/.test(error.stderr)) {
+        return []
+      }
+      throw error
     }
     return out
       .split('\n')
@@ -91,15 +135,19 @@ export class MapVersions {
     } catch {
       throw new MapNotFoundError()
     }
-    if (await this.isTracked(slug)) {
-      try {
-        if ((await this.git(['show', `HEAD:./${file}`])) === current) return { status: 'unchanged' }
-      } catch {
-        // pas encore de HEAD : on committe
-      }
-    }
+    if ((await this.headContent(file)) === current) return { status: 'unchanged' }
     await this.git(['add', '--', file])
-    await this.git(['commit', '-m', message.trim(), '--', file])
+    try {
+      await this.git(['commit', '-m', message.trim(), '--', file])
+    } catch (error) {
+      if (
+        error instanceof GitCommandError &&
+        /nothing (added )?to commit|no changes added/.test(error.stdout + error.stderr)
+      ) {
+        return { status: 'unchanged' }
+      }
+      throw error
+    }
     return { status: 'committed', sha: (await this.git(['rev-parse', 'HEAD'])).trim() }
   }
 }

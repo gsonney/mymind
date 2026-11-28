@@ -1,12 +1,11 @@
-import app from '@adonisjs/core/services/app'
 import type { HttpContext } from '@adonisjs/core/http'
-import env from '#start/env'
 import { MapValidationError, type MapDocument } from '#shared/map_document'
 import { MapConflictError, MapNotFoundError } from '../maps/errors.js'
 import { MapStore } from '../maps/map_store.js'
+import { mapsDir } from '../maps/maps_dir.js'
 
 function store(): MapStore {
-  return new MapStore(app.makePath(env.get('MAPS_DIR') ?? 'maps'))
+  return new MapStore(mapsDir())
 }
 
 /** Exécute l'action et traduit les erreurs du stockage en réponses JSON. */

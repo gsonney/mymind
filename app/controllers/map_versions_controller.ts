@@ -1,12 +1,11 @@
-import app from '@adonisjs/core/services/app'
 import type { HttpContext } from '@adonisjs/core/http'
-import env from '#start/env'
 import { MapValidationError } from '#shared/map_document'
-import { MapNotFoundError } from '../maps/errors.js'
+import { GitCommandError, MapNotFoundError } from '../maps/errors.js'
+import { mapsDir } from '../maps/maps_dir.js'
 import { MapVersions } from '../maps/map_versions.js'
 
 function versions(): MapVersions {
-  return new MapVersions(app.makePath(env.get('MAPS_DIR') ?? 'maps'))
+  return new MapVersions(mapsDir())
 }
 
 async function respond(
@@ -19,6 +18,9 @@ async function respond(
     if (error instanceof MapNotFoundError) return response.notFound({ error: 'not_found' })
     if (error instanceof MapValidationError) {
       return response.badRequest({ error: 'invalid', message: error.message })
+    }
+    if (error instanceof GitCommandError) {
+      return response.internalServerError({ error: 'git_failed', message: error.message })
     }
     throw error
   }

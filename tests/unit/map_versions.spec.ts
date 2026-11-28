@@ -1,10 +1,11 @@
 import { test } from '@japa/runner'
 import { execFile } from 'node:child_process'
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { newMapDocument, serializeMapDocument } from '#shared/map_document'
+import { GitCommandError } from '../../app/maps/errors.js'
 import { MapVersions } from '../../app/maps/map_versions.js'
 
 const run = promisify(execFile)
@@ -25,7 +26,7 @@ async function writeMap(dir: string, title: string) {
 }
 
 test.group('MapVersions', () => {
-  test('isRepo est faux hors dépôt', async ({ assert }, ) => {
+  test('isRepo est faux hors dépôt', async ({ assert }) => {
     assert.isFalse(await new MapVersions('/nonexistent-mymind-dir').isRepo())
   })
 
@@ -117,5 +118,41 @@ test.group('MapVersions', () => {
     assert.equal(files.trim(), 'maps/carte.json')
     const { stdout: staged } = await run('git', ['diff', '--cached', '--name-only'], { cwd: root })
     assert.equal(staged.trim(), 'autre.txt')
+  })
+
+  test('fichier dans HEAD, retiré de l’index et identique : unchanged', async ({
+    assert,
+    cleanup,
+  }) => {
+    const dir = await tempDir(cleanup, true)
+    await writeMap(dir, 'Un')
+    const versions = new MapVersions(dir)
+    await versions.commit('carte', 'Première')
+    await run('git', ['rm', '--cached', '-q', 'carte.json'], { cwd: dir })
+    assert.deepEqual(await versions.commit('carte', 'Rien'), { status: 'unchanged' })
+    assert.lengthOf(await versions.list('carte'), 1)
+  })
+
+  test('message commençant par un tiret', async ({ assert, cleanup }) => {
+    const dir = await tempDir(cleanup, true)
+    await writeMap(dir, 'Un')
+    const versions = new MapVersions(dir)
+    assert.equal((await versions.commit('carte', '--amend ok')).status, 'committed')
+    assert.equal((await versions.list('carte'))[0].message, '--amend ok')
+  })
+
+  test('échec de git commit (hook) : GitCommandError', async ({ assert, cleanup }) => {
+    const dir = await tempDir(cleanup, true)
+    const hook = join(dir, '.git', 'hooks', 'pre-commit')
+    await writeFile(hook, '#!/bin/sh\necho "refusé par le hook" >&2\nexit 1\n')
+    await chmod(hook, 0o755)
+    await writeMap(dir, 'Un')
+    try {
+      await new MapVersions(dir).commit('carte', 'Première')
+      assert.fail('une erreur était attendue')
+    } catch (error) {
+      assert.instanceOf(error, GitCommandError)
+      assert.include((error as Error).message, 'refusé par le hook')
+    }
   })
 })

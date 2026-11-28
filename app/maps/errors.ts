@@ -11,3 +11,15 @@ export class MapConflictError extends Error {
     this.name = 'MapConflictError'
   }
 }
+
+export class GitCommandError extends Error {
+  constructor(
+    public detail: string,
+    public exitCode: number | string | undefined,
+    public stderr = '',
+    public stdout = ''
+  ) {
+    super(`Échec de la commande git : ${detail}`)
+    this.name = 'GitCommandError'
+  }
+}

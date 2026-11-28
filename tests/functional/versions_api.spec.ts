@@ -1,6 +1,6 @@
 import { test } from '@japa/runner'
 import { execFile } from 'node:child_process'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { chmod, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
@@ -87,5 +87,20 @@ test.group('API /api/maps/:slug/versions', (group) => {
     const post = await call('POST', '/api/maps/voyage/versions', { message: 'm' })
     assert.equal(post.status, 409)
     assert.deepEqual(post.body, { error: 'no_repo' })
+  })
+
+  test('échec de git : 500 git_failed', async ({ assert }) => {
+    await run('git', ['init', '-q'], { cwd: dir })
+    await run('git', ['config', 'user.name', 'Test'], { cwd: dir })
+    await run('git', ['config', 'user.email', 'test@example.com'], { cwd: dir })
+    const hook = join(dir, '.git', 'hooks', 'pre-commit')
+    await writeFile(hook, '#!/bin/sh\necho "refusé par le hook" >&2\nexit 1\n')
+    await chmod(hook, 0o755)
+    await call('POST', '/api/maps', { title: 'Voyage' })
+    const res = await call('POST', '/api/maps/voyage/versions', { message: 'm' })
+    assert.equal(res.status, 500)
+    assert.equal(res.body.error, 'git_failed')
+    assert.include(res.body.message, 'Échec de la commande git')
+    assert.include(res.body.message, 'refusé par le hook')
   })
 })
