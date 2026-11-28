@@ -176,4 +176,12 @@ describe('useKeyboard', () => {
     document.body.innerHTML = '<div contenteditable="plaintext-only"><b id="ce"></b></div>'
     expect(shouldHandle(document.getElementById('ce'))).toBe(false)
   })
+  it('keyCode 229 avec une vraie touche (Backspace) : commande normale', () => {
+    const { calls, app } = mount()
+    const ev = new KeyboardEvent('keydown', { key: 'Backspace', bubbles: true, cancelable: true })
+    Object.defineProperty(ev, 'keyCode', { value: 229 })
+    document.body.dispatchEvent(ev)
+    expect(calls).toEqual(['remove'])
+    app.unmount()
+  })
 })

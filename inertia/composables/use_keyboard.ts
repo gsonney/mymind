@@ -92,7 +92,7 @@ export function useKeyboard(
       }
       return
     }
-    if (e.key === 'Dead' || e.keyCode === 229) {
+    if (e.key === 'Dead' || e.key === 'Unidentified' || e.key === 'Process' || (e.keyCode === 229 && !keyToCommand(e))) {
       // Chrome rapporte keyCode 229 pour les touches mortes et le début d'une composition IME ;
       // la touche morte démarre l'édition ; le navigateur la compose dans le textarea focalisé
       openForComposition()
