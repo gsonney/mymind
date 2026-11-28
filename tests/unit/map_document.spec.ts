@@ -168,4 +168,10 @@ test.group('map_document | refus', () => {
   test('children non tableau', ({ assert }) => {
     rejects(assert, base({ id: 'r', text: 'r', children: {} }), /enfants/)
   })
+
+  test('arbre de plus de 200 niveaux refusé par MapValidationError', ({ assert }) => {
+    let root: Record<string, unknown> = { id: 'n_leaf', text: 'f', children: [] }
+    for (let i = 0; i < 300; i++) root = { id: `n_${i}`, text: 'x', children: [root] }
+    rejects(assert, base(root), /trop profonde/)
+  })
 })

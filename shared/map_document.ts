@@ -61,7 +61,12 @@ function requireString(value: unknown, message: string): string {
   return value
 }
 
+const MAX_DEPTH = 200
+
 function repairNode(raw: unknown, depth: number, seen: Set<string>, rootIndex: number): MapNode {
+  if (depth > MAX_DEPTH) {
+    throw new MapValidationError(`La carte est trop profonde (${MAX_DEPTH} niveaux au maximum).`)
+  }
   if (!isRecord(raw)) throw new MapValidationError('Un nœud de la carte doit être un objet.')
   const text = requireString(raw.text, 'Le texte d’un nœud doit être une chaîne.')
   if (!Array.isArray(raw.children)) {
