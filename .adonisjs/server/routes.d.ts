@@ -5,6 +5,7 @@ type ParamValue = string | number | bigint | boolean
 export type ScannedRoutes = {
   ALL: {
     'home': { paramsTuple?: []; params?: {} }
+    'pages.show': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
     'maps.index': { paramsTuple?: []; params?: {} }
     'maps.store': { paramsTuple?: []; params?: {} }
     'maps.import': { paramsTuple?: []; params?: {} }
@@ -18,6 +19,7 @@ export type ScannedRoutes = {
   }
   GET: {
     'home': { paramsTuple?: []; params?: {} }
+    'pages.show': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
     'maps.index': { paramsTuple?: []; params?: {} }
     'maps.show': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
     'map_versions.index': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
@@ -25,6 +27,7 @@ export type ScannedRoutes = {
   }
   HEAD: {
     'home': { paramsTuple?: []; params?: {} }
+    'pages.show': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
     'maps.index': { paramsTuple?: []; params?: {} }
     'maps.show': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
     'map_versions.index': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }

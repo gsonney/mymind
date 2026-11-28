@@ -1,0 +1,449 @@
+<script setup lang="ts">
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { Head } from '@inertiajs/vue3'
+import { serializeMapDocument, type MapSummary } from '#shared/map_document'
+import ConfirmDialog from '~/components/ConfirmDialog.vue'
+import ConflictBanner from '~/components/ConflictBanner.vue'
+import MapCanvas from '~/components/map/MapCanvas.vue'
+import NodeEditor from '~/components/map/NodeEditor.vue'
+import Sidebar from '~/components/Sidebar.vue'
+import TopBar from '~/components/TopBar.vue'
+import { UnsavedChangesError, useEditor } from '~/composables/use_editor'
+import { typedSeed, useKeyboard } from '~/composables/use_keyboard'
+import { ApiError, createMapApi } from '~/lib/api'
+import { dropTarget, type DropTarget } from '~/lib/drop_target'
+import { useAnimatedLayout } from '~/lib/animate_layout'
+import { canvasWidthOf } from '~/lib/text_measure'
+import { useTheme } from '~/lib/theme'
+import { findNode } from '~/lib/tree'
+
+const props = defineProps<{ maps: MapSummary[]; initialSlug: string | null }>()
+
+const api = createMapApi()
+const { theme, toggle: toggleTheme } = useTheme()
+const editor = useEditor(api, canvasWidthOf())
+const canvasRef = ref<InstanceType<typeof MapCanvas> | null>(null)
+
+function sortMaps(list: MapSummary[]): MapSummary[] {
+  return [...list].sort((a, b) =>
+    a.updatedAt < b.updatedAt ? 1 : a.updatedAt > b.updatedAt ? -1 : 0
+  )
+}
+
+const maps = ref<MapSummary[]>(sortMaps(props.maps))
+const ready = ref(false)
+const drop = ref<DropTarget | null>(null)
+const notice = ref<string | null>(null)
+let noticeTimer: ReturnType<typeof setTimeout> | undefined
+
+type Pending =
+  | { kind: 'remove'; slug: string; message: string }
+  | { kind: 'discard'; slug: string; message: string }
+const pending = ref<Pending | null>(null)
+
+const SIDEBAR_KEY = 'mymind.sidebar'
+function readCollapsed(): boolean {
+  try {
+    return localStorage.getItem(SIDEBAR_KEY) === 'collapsed'
+  } catch {
+    return false
+  }
+}
+const collapsed = ref(false)
+function toggleSidebar() {
+  collapsed.value = !collapsed.value
+  try {
+    localStorage.setItem(SIDEBAR_KEY, collapsed.value ? 'collapsed' : 'open')
+  } catch {
+    // stockage indisponible
+  }
+}
+
+function say(message: string) {
+  notice.value = message
+  clearTimeout(noticeTimer)
+  noticeTimer = setTimeout(() => (notice.value = null), 4500)
+}
+async function refreshMaps() {
+  try {
+    maps.value = sortMaps(await api.list())
+  } catch {
+    // la liste se rafraîchira à la prochaine occasion
+  }
+}
+
+// --- Rendu -----------------------------------------------------------------
+
+// `ready` attend les polices avant la première mise en page.
+const target = computed(() => (ready.value ? editor.layout.value : null))
+const shownLayout = useAnimatedLayout(target)
+const editingNode = computed(() => {
+  const id = editor.editingId.value
+  return id ? (shownLayout.value?.nodes.get(id) ?? null) : null
+})
+
+const editingText = computed(() => {
+  const id = editor.editingId.value
+  return (id && editor.doc.value && findNode(editor.doc.value.root, id)?.text) || ''
+})
+
+useKeyboard(
+  editor,
+  {
+    saveVersion: () => {}, // branché par la tâche 12
+    center: () => canvasRef.value?.center(),
+    panned: computed(() => canvasRef.value?.panned ?? false),
+  },
+  { disabled: computed(() => !!pending.value) }
+)
+
+// --- Ouverture de cartes ------------------------------------------------------
+
+async function openSlug(slug: string, discard = false): Promise<boolean> {
+  if (slug === editor.slug.value && !discard) return true
+  try {
+    await editor.open(slug, discard ? { discard: true } : {})
+    return true
+  } catch (error) {
+    if (error instanceof UnsavedChangesError) {
+      pending.value = {
+        kind: 'discard',
+        slug,
+        message:
+          'Des modifications n’ont pas pu être enregistrées. Les abandonner et ouvrir l’autre carte ?',
+      }
+      return false
+    }
+    if (error instanceof ApiError && error.status === 404) {
+      say('Carte introuvable')
+      await refreshMaps()
+      return false
+    }
+    say('La carte n’a pas pu être ouverte.')
+    return false
+  }
+}
+
+async function createMap(title = 'Nouvelle carte') {
+  try {
+    const created = await api.create(title)
+    await refreshMaps()
+    if (await openSlug(created.slug)) {
+      const root = editor.doc.value?.root.id
+      if (root) {
+        typedSeed.value = ''
+        editor.startEdit(root, true) // le titre par défaut est remplacé à la frappe
+      }
+    }
+  } catch {
+    say('La carte n’a pas pu être créée.')
+  }
+}
+
+async function duplicateMap(slug: string) {
+  try {
+    const copy = await api.duplicate(slug)
+    await refreshMaps()
+    await openSlug(copy.slug)
+  } catch {
+    say('La carte n’a pas pu être dupliquée.')
+  }
+}
+
+async function renameMap(slug: string, title: string) {
+  if (slug !== editor.slug.value && !(await openSlug(slug))) return
+  editor.rename(title)
+}
+
+async function askRemove(slug: string) {
+  let tracked = true
+  try {
+    const info = await api.versions(slug)
+    tracked = info.tracked
+  } catch {
+    // on garde l'avertissement le plus prudent
+  }
+  const name = maps.value.find((m) => m.slug === slug)?.title ?? slug
+  pending.value = {
+    kind: 'remove',
+    slug,
+    message: tracked
+      ? `Supprimer « ${name} » ? Son historique de versions reste conservé.`
+      : 'Cette carte n’a jamais été versionnée : elle sera perdue définitivement.',
+  }
+}
+
+async function confirmPending() {
+  const action = pending.value
+  pending.value = null
+  if (!action) return
+  if (action.kind === 'discard') {
+    await openSlug(action.slug, true)
+    return
+  }
+  try {
+    const isCurrent = action.slug === editor.slug.value
+    if (isCurrent) await editor.flush().catch(() => {})
+    await api.remove(action.slug)
+    await refreshMaps()
+    if (isCurrent) {
+      const next = maps.value[0]
+      if (next) await openSlug(next.slug, true)
+      else await createMap('Ma première carte')
+    }
+  } catch {
+    say('La carte n’a pas pu être supprimée.')
+  }
+}
+
+// --- Démarrage ---------------------------------------------------------------
+
+async function loadFonts() {
+  try {
+    await Promise.all([
+      document.fonts.load('600 18px "Space Grotesk"'),
+      document.fonts.load('500 14px "Space Grotesk"'),
+      document.fonts.load('400 14px "Inter"'),
+      document.fonts.load('500 14px "Inter"'),
+    ])
+    await document.fonts.ready
+  } catch {
+    // polices système : la mesure s'adaptera
+  }
+}
+
+onMounted(async () => {
+  collapsed.value = readCollapsed()
+  await loadFonts()
+  ready.value = true
+  let opened = false
+  if (props.initialSlug) opened = await openSlug(props.initialSlug)
+  if (!opened && !editor.slug.value) {
+    const first = maps.value[0]
+    if (first) await openSlug(first.slug)
+    else await createMap('Ma première carte')
+  }
+})
+
+watch(
+  () => editor.slug.value,
+  (slug) => {
+    if (slug) {
+      window.history.replaceState(window.history.state, '', `/maps/${encodeURIComponent(slug)}`)
+    }
+  }
+)
+watch(
+  () => editor.saveState.value,
+  (state) => {
+    if (state === 'saved') void refreshMaps()
+  }
+)
+onBeforeUnmount(() => clearTimeout(noticeTimer))
+
+// --- Glisser-déposer -------------------------------------------------------------
+
+function onDrag(id: string, point: { x: number; y: number }) {
+  const layout = editor.layout.value
+  const doc = editor.doc.value
+  drop.value = layout && doc ? dropTarget(layout, doc, id, point) : null
+}
+function onDrop(id: string, point: { x: number; y: number }) {
+  const layout = editor.layout.value
+  const doc = editor.doc.value
+  const found = layout && doc ? dropTarget(layout, doc, id, point) : null
+  drop.value = null
+  if (found) editor.moveNode(id, found)
+}
+
+// --- Import / export ----------------------------------------------------------------
+
+async function importFile(file: File) {
+  try {
+    const raw = JSON.parse(await file.text())
+    const created = await api.importDoc(raw)
+    await refreshMaps()
+    await openSlug(created.slug)
+  } catch (error) {
+    const body = error instanceof ApiError ? (error.body as { message?: unknown } | null) : null
+    say(
+      body && typeof body.message === 'string'
+        ? `Import impossible : ${body.message}`
+        : 'Import impossible : ce fichier n’est pas une carte valide.'
+    )
+  }
+}
+
+function exportJson() {
+  const doc = editor.doc.value
+  const slug = editor.slug.value
+  if (!doc || !slug) return
+  const url = URL.createObjectURL(
+    new Blob([serializeMapDocument(doc)], { type: 'application/json' })
+  )
+  const link = document.createElement('a')
+  link.href = url
+  link.download = `${slug}.json`
+  document.body.appendChild(link)
+  link.click()
+  link.remove()
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+
+function openVersions() {
+  // branché par la tâche 12
+}
+
+const title = computed(() => editor.doc.value?.title ?? '')
+</script>
+
+<template>
+  <Head :title="title" />
+  <div class="app" :data-theme="theme">
+    <div class="stage">
+      <MapCanvas
+        ref="canvasRef"
+        :layout="shownLayout"
+        :theme="theme"
+        :selection="editor.selection.value"
+        :editing-id="editor.editingId.value"
+        :readonly="editor.saveState.value === 'conflict'"
+        :drop-target="drop"
+        @select="(id: string | null) => id && editor.select(id)"
+        @edit="(id: string) => editor.startEdit(id)"
+        @drag-node="onDrag"
+        @drop-node="onDrop"
+        @cancel-drag="drop = null"
+      />
+    </div>
+
+    <NodeEditor
+      v-if="editingNode && canvasRef"
+      :key="editingNode.id"
+      :node="editingNode"
+      :text="editingText"
+      :replace="editor.editReplace.value"
+      :theme="theme"
+      :zoom="canvasRef.zoom"
+      :to-screen="(x: number, y: number) => canvasRef!.toScreen(x, y)"
+      @commit="editor.commitEdit"
+      @cancel="editor.cancelEdit"
+    />
+
+    <div class="chrome">
+      <Sidebar
+        :maps="maps"
+        :current="editor.slug.value"
+        :collapsed="collapsed"
+        @open="openSlug($event)"
+        @create="createMap()"
+        @rename="renameMap"
+        @duplicate="duplicateMap"
+        @remove="askRemove"
+        @toggle="toggleSidebar"
+      />
+      <div class="top">
+        <TopBar
+          :title="title"
+          :save-state="editor.saveState.value"
+          :theme="theme"
+          :disabled="!editor.doc.value"
+          @open-versions="openVersions"
+          @import="importFile"
+          @export="exportJson"
+          @rename="editor.rename"
+          @toggle-theme="toggleTheme"
+        />
+      </div>
+    </div>
+
+    <div class="floating">
+      <ConflictBanner
+        v-if="editor.saveState.value === 'conflict'"
+        @reload="editor.resolveConflict('reload')"
+        @keep="editor.resolveConflict('keep')"
+      />
+      <Transition name="toast">
+        <div v-if="notice" class="toast" role="status">{{ notice }}</div>
+      </Transition>
+      <div v-if="editor.saveError.value && editor.saveState.value === 'error'" class="toast soft">
+        {{ editor.saveError.value }}
+      </div>
+    </div>
+
+    <ConfirmDialog
+      v-if="pending"
+      :message="pending.message"
+      :confirm-label="pending.kind === 'remove' ? 'Supprimer' : 'Abandonner'"
+      danger
+      @confirm="confirmPending"
+      @cancel="pending = null"
+    />
+  </div>
+</template>
+
+<style scoped>
+.app {
+  position: fixed;
+  inset: 0;
+  background: var(--bg-app);
+  color: var(--text);
+  font-family: var(--f-body);
+  overflow: hidden;
+}
+.stage {
+  position: absolute;
+  inset: 0;
+}
+.chrome {
+  position: absolute;
+  inset: 14px;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  pointer-events: none;
+}
+.top {
+  flex: 1;
+  min-width: 0;
+}
+.floating {
+  position: absolute;
+  left: 50%;
+  bottom: 22px;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  z-index: 30;
+}
+.toast {
+  padding: 9px 16px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--surface) 88%, transparent);
+  backdrop-filter: blur(14px);
+  border: 1px solid var(--border);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
+  font: 500 13px var(--f-body);
+}
+.toast.soft {
+  color: var(--text-muted);
+}
+.toast-enter-active,
+.toast-leave-active {
+  transition:
+    opacity 200ms,
+    transform 200ms;
+}
+.toast-enter-from,
+.toast-leave-to {
+  opacity: 0;
+  transform: translateY(6px);
+}
+@media (max-width: 700px) {
+  .chrome {
+    inset: 8px;
+  }
+}
+</style>

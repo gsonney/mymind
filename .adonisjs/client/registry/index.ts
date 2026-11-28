@@ -14,6 +14,12 @@ const routes = {
     tokens: [[0,"/"]],
     types: placeholder as Registry['home']['types'],
   },
+  'pages.show': {
+    methods: ["GET","HEAD"],
+    pattern: '/maps/:slug',
+    tokens: [[0,"maps"],[1,"slug"]],
+    types: placeholder as Registry['pages.show']['types'],
+  },
   'maps.index': {
     methods: ["GET","HEAD"],
     pattern: '/api/maps',

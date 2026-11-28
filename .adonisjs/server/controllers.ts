@@ -6,4 +6,5 @@
 export const controllers = {
   MapVersions: () => import('#controllers/map_versions_controller'),
   Maps: () => import('#controllers/maps_controller'),
+  Pages: () => import('#controllers/pages_controller'),
 }

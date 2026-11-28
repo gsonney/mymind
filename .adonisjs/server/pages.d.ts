@@ -9,7 +9,6 @@ type ExtractProps<T> = Omit<
 
 declare module '@adonisjs/inertia/types' {
   export interface InertiaPages {
-    'dev_canvas': ExtractProps<(typeof import('../../inertia/pages/dev_canvas.vue'))['default']>
-    'home': ExtractProps<(typeof import('../../inertia/pages/home.vue'))['default']>
+    'editor': ExtractProps<(typeof import('../../inertia/pages/editor.vue'))['default']>
   }
 }

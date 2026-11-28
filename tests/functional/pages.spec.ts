@@ -1,0 +1,50 @@
+import { test } from '@japa/runner'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import type { AddressInfo } from 'node:net'
+import server from '@adonisjs/core/services/server'
+import env from '#start/env'
+
+async function page(path: string) {
+  const address = server.getNodeServer()!.address() as AddressInfo
+  const res = await fetch(`http://127.0.0.1:${address.port}${path}`, {
+    headers: { accept: 'text/html' },
+  })
+  const html = await res.text()
+  const match = html.match(/<script[^>]*data-page="app"[^>]*>([\s\S]*?)<\/script>/)
+  const raw = match ? match[1].replace(/&quot;/g, '"').replace(/&amp;/g, '&') : 'null'
+  return { status: res.status, body: JSON.parse(raw) as any }
+}
+
+test.group('Pages', (group) => {
+  group.each.setup(async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'mymind-pages-'))
+    const previous = env.get('MAPS_DIR')
+    env.set('MAPS_DIR', dir)
+    return async () => {
+      if (previous === undefined) {
+        env.set('MAPS_DIR', undefined as unknown as string)
+        delete process.env.MAPS_DIR
+      } else {
+        env.set('MAPS_DIR', previous)
+      }
+      await rm(dir, { recursive: true, force: true })
+    }
+  })
+
+  test('GET / rend la page editor avec la liste des cartes', async ({ assert }) => {
+    const { status, body } = await page('/')
+    assert.equal(status, 200)
+    assert.equal(body.component, 'editor')
+    assert.deepEqual(body.props.maps, [])
+    assert.isNull(body.props.initialSlug)
+  })
+
+  test('GET /maps/inconnue transmet le slug demandé', async ({ assert }) => {
+    const { status, body } = await page('/maps/inconnue')
+    assert.equal(status, 200)
+    assert.equal(body.component, 'editor')
+    assert.equal(body.props.initialSlug, 'inconnue')
+  })
+})

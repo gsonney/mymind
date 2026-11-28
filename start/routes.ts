@@ -1,13 +1,11 @@
-import app from '@adonisjs/core/services/app'
 import router from '@adonisjs/core/services/router'
 
+const PagesController = () => import('#controllers/pages_controller')
 const MapsController = () => import('#controllers/maps_controller')
 const MapVersionsController = () => import('#controllers/map_versions_controller')
 
-router.on('/').renderInertia('home', {}).as('home')
-
-// Page de démonstration du rendu de la carte (temporaire, dev uniquement)
-if (!app.inProduction) router.on('/dev/canvas').renderInertia('dev_canvas', {})
+router.get('/', [PagesController, 'show']).as('home')
+router.get('/maps/:slug', [PagesController, 'show'])
 
 router
   .group(() => {

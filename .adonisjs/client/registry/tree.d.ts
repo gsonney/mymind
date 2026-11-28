@@ -3,6 +3,9 @@ import type { routes } from './index.ts'
 
 export interface ApiDefinition {
   home: typeof routes['home']
+  pages: {
+    show: typeof routes['pages.show']
+  }
   maps: {
     index: typeof routes['maps.index']
     store: typeof routes['maps.store']
