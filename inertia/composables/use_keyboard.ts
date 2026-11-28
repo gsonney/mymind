@@ -57,7 +57,7 @@ const MUTATING = new Set<KeyCommand>([
   'addChild', 'addSibling', 'edit', 'remove', 'toggleCollapse', 'moveUp', 'moveDown', 'undo', 'redo', 'saveVersion',
 ])
 
-const FOREIGN = 'button, a, summary, [role="dialog"], [role="menu"], dialog[open], input, textarea, select, [contenteditable=""], [contenteditable="true"]'
+const FOREIGN = 'button, a, summary, [role="dialog"], [role="menu"], dialog[open], input, textarea, select, [contenteditable]'
 
 /** Les touches ne sont traitées que depuis le corps de la page ou l'intérieur du canevas, hors contrôles. */
 export function shouldHandle(target: EventTarget | null): boolean {
@@ -83,8 +83,8 @@ export function useKeyboard(
 
   function onKeyDown(e: KeyboardEvent) {
     if (e.defaultPrevented || !editor.doc.value || !shouldHandle(e.target)) return
-    if (e.isComposing || e.keyCode === 229) return
     if (editor.editingId.value) {
+      if (e.isComposing || e.keyCode === 229) return
       // frappes arrivées avant que le textarea ait le focus : tampon
       if (!editorFocused.value && editor.editReplace.value && keyToCommand(e) === 'edit' && e.key !== 'F2') {
         e.preventDefault()
@@ -92,7 +92,8 @@ export function useKeyboard(
       }
       return
     }
-    if (e.key === 'Dead') {
+    if (e.key === 'Dead' || e.keyCode === 229) {
+      // Chrome rapporte keyCode 229 pour les touches mortes et le début d'une composition IME ;
       // la touche morte démarre l'édition ; le navigateur la compose dans le textarea focalisé
       openForComposition()
       return

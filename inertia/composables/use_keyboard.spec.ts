@@ -154,4 +154,26 @@ describe('useKeyboard', () => {
     expect(ev.defaultPrevented).toBe(false)
     app.unmount()
   })
+  it('touche morte avec keyCode 229 (Chrome) : ouvre l\'éditeur', () => {
+    const { calls, app } = mount()
+    const ev = new KeyboardEvent('keydown', { key: 'Dead', bubbles: true, cancelable: true })
+    Object.defineProperty(ev, 'keyCode', { value: 229 })
+    document.body.dispatchEvent(ev)
+    expect(calls).toEqual(['edit:r'])
+    app.unmount()
+  })
+  it('keyCode 229 pendant une édition : ignoré', () => {
+    const { calls, editor, app } = mount()
+    editor.editingId.value = 'n1'
+    editorFocused.value = false
+    const ev = new KeyboardEvent('keydown', { key: 'a', bubbles: true, cancelable: true })
+    Object.defineProperty(ev, 'keyCode', { value: 229 })
+    document.body.dispatchEvent(ev)
+    expect(calls).toEqual([])
+    app.unmount()
+  })
+  it('contenteditable (toute valeur) est exclu', () => {
+    document.body.innerHTML = '<div contenteditable="plaintext-only"><b id="ce"></b></div>'
+    expect(shouldHandle(document.getElementById('ce'))).toBe(false)
+  })
 })
