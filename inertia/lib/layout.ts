@@ -47,9 +47,10 @@ function createMetrics(widthOf: WidthOf) {
     let s = slots.get(node.id)
     if (s === undefined) {
       const kids = visibleChildren(node)
+      const own = Math.max(SPACING.leafStep, measure(node, depth).h + 8)
       s = kids.length
-        ? kids.reduce((t, c) => t + slotOf(c, depth + 1), 0) + (depth >= 1 ? SPACING.groupGap : 0)
-        : Math.max(SPACING.leafStep, measure(node, depth).h + 8)
+        ? Math.max(kids.reduce((t, c) => t + slotOf(c, depth + 1), 0) + (depth >= 1 ? SPACING.groupGap : 0), own)
+        : own
       slots.set(node.id, s)
     }
     return s

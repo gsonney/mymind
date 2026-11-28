@@ -83,6 +83,40 @@ describe('layoutMap', () => {
   })
 })
 
+describe('layoutMap : sous-arbres inégaux', () => {
+  const uneven = () => {
+    const tall = Array.from({ length: 10 }, () => 'mot5 mot5 mot5 mot5 mot5 mot5 mot5').join('\n')
+    const big: MapNode = { id: 'T', text: tall, children: [n('T1')], side: 'right' }
+    return doc(n('root', [
+      n('A', [n('A1', [n('g1'), n('g2')]), n('A2')], 'right'),
+      big,
+      n('B', [n('B1')], 'right'),
+    ]))
+  }
+
+  it('aucun chevauchement vertical (même côté, même profondeur)', () => {
+    const { nodes } = layoutMap(uneven(), widthOf)
+    const all = [...nodes.values()].filter((v) => v.side)
+    for (const a of all) {
+      for (const b of all) {
+        if (a.id >= b.id || a.side !== b.side || a.depth !== b.depth) continue
+        const apart = a.y + a.h / 2 <= b.y - b.h / 2 || b.y + b.h / 2 <= a.y - a.h / 2
+        expect(apart, `${a.id} / ${b.id}`).toBe(true)
+      }
+    }
+  })
+
+  it('parent centré sur ses enfants (sous-arbres inégaux)', () => {
+    const { nodes } = layoutMap(uneven(), widthOf)
+    const y = (id: string) => nodes.get(id)!.y
+    expect(y('A1')).toBeCloseTo((y('g1') + y('g2')) / 2)
+    // A est centré sur le bloc de slots de ses enfants : entre le premier et le dernier
+    expect(y('A')).toBeGreaterThan(y('A1'))
+    expect(y('A')).toBeLessThan(y('A2'))
+    expect(y('T')).toBeCloseTo(y('T1'))
+  })
+})
+
 describe('lighterSide', () => {
   it('carte vide → right', () => {
     expect(lighterSide(doc(n('root')), widthOf)).toBe('right')
