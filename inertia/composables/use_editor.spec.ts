@@ -1,14 +1,16 @@
+import { effectScope } from 'vue'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError, type MapApi } from '~/lib/api'
 import { newMapDocument, type MapDocument } from '#shared/map_document'
 import { findNode } from '~/lib/tree'
-import { useEditor } from './use_editor'
+import { UnsavedChangesError, useEditor } from './use_editor'
 
 const widthOf = () => 50
 
 interface FakeApi extends MapApi {
   saves: { slug: string; doc: MapDocument; expectedHash: string | null }[]
   docs: Map<string, MapDocument>
+  hashes: Map<string, string>
   hold: boolean
   release(): void
   failWith: ApiError | null
@@ -23,6 +25,7 @@ function fakeApi(): FakeApi {
       ['a', newMapDocument('A')],
       ['b', newMapDocument('B')],
     ]),
+    hashes: new Map<string, string>(),
     hold: false,
     failWith: null,
     release() {
@@ -31,28 +34,37 @@ function fakeApi(): FakeApi {
       pending.forEach((fn) => fn())
     },
     async get(slug: string) {
-      return { doc: api.docs.get(slug)!, hash: `h-${slug}-0` }
+      return { doc: api.docs.get(slug)!, hash: api.hashes.get(slug) ?? `h-${slug}-0` }
     },
     async save(slug: string, doc: MapDocument, expectedHash: string | null) {
       api.saves.push({ slug, doc, expectedHash })
       if (api.hold) await new Promise<void>((resolve) => waiting.push(resolve))
       if (api.failWith) throw api.failWith
       api.docs.set(slug, doc)
-      return { hash: `h-${slug}-${++counter}`, doc }
+      const hash = `h-${slug}-${++counter}`
+      api.hashes.set(slug, hash)
+      return { hash, doc }
     },
   }
   return api as FakeApi
 }
 
+const scopes: ReturnType<typeof effectScope>[] = []
+
 async function opened(slug = 'a') {
   const api = fakeApi()
-  const ed = useEditor(api, widthOf, { debounceMs: 800 })
+  const scope = effectScope()
+  scopes.push(scope)
+  const ed = scope.run(() => useEditor(api, widthOf, { debounceMs: 800 }))!
   await ed.open(slug)
   return { api, ed }
 }
 
 beforeEach(() => vi.useFakeTimers())
-afterEach(() => vi.useRealTimers())
+afterEach(() => {
+  scopes.splice(0).forEach((scope) => scope.stop())
+  vi.useRealTimers()
+})
 
 describe('useEditor', () => {
   it('addChild + commitEdit + undo : nœud absent, sélection d’origine ; redo le remet', async () => {
@@ -196,5 +208,125 @@ describe('useEditor', () => {
     expect(ed.canUndo.value).toBe(false)
     await ed.open('b')
     expect(ed.canUndo.value).toBe(true)
+  })
+
+  it('open pendant un conflit lève UnsavedChangesError ; discard abandonne', async () => {
+    const { api, ed } = await opened()
+    api.failWith = new ApiError(409, { error: 'conflict', hash: 'z' })
+    ed.rename('Local')
+    await vi.advanceTimersByTimeAsync(800)
+    expect(ed.saveState.value).toBe('conflict')
+    await expect(ed.open('b')).rejects.toBeInstanceOf(UnsavedChangesError)
+    expect(ed.slug.value).toBe('a')
+    expect(ed.doc.value!.title).toBe('Local')
+    await ed.open('b', { discard: true })
+    expect(ed.slug.value).toBe('b')
+    expect(ed.saveState.value).toBe('saved')
+  })
+
+  it('open pendant une erreur non enregistrée lève UnsavedChangesError', async () => {
+    const { api, ed } = await opened()
+    api.failWith = new ApiError(400, { error: 'invalid', message: 'Carte invalide' })
+    ed.rename('X')
+    await vi.advanceTimersByTimeAsync(800)
+    expect(ed.saveState.value).toBe('error')
+    await expect(ed.open('b')).rejects.toBeInstanceOf(UnsavedChangesError)
+  })
+
+  it('réouverture avec un hash différent vide l’historique', async () => {
+    const { api, ed } = await opened('a')
+    ed.rename('A2')
+    await ed.open('b')
+    api.hashes.set('a', 'externe')
+    api.docs.set('a', newMapDocument('Externe'))
+    await ed.open('a')
+    expect(ed.doc.value!.title).toBe('Externe')
+    expect(ed.canUndo.value).toBe(false)
+  })
+
+  it('modification pendant open() : enregistrée vers la bonne carte', async () => {
+    const { api, ed } = await opened('a')
+    const get = api.get.bind(api)
+    api.get = async (s: string) => {
+      ed.rename('Pendant')
+      return get(s)
+    }
+    await ed.open('b')
+    expect(api.saves.map((x) => [x.slug, x.doc.title])).toEqual([['a', 'Pendant']])
+    expect(ed.doc.value!.title).toBe('B')
+  })
+
+  it('beforeunload : preventDefault si non enregistré, keepalive sous conditions', async () => {
+    const { api, ed } = await opened()
+    const saved: any[] = []
+    api.save = async (s: string, d: MapDocument, h: string | null, o?: any) => {
+      saved.push({ s, h, o })
+      return { hash: 'x', doc: d }
+    }
+    const fire = () => {
+      const event = new Event('beforeunload', { cancelable: true }) as any
+      window.dispatchEvent(event)
+      return event as BeforeUnloadEvent
+    }
+    expect(fire().defaultPrevented).toBe(false)
+    ed.rename('Z')
+    expect(fire().defaultPrevented).toBe(true)
+    expect(saved).toEqual([{ s: 'a', h: 'h-a-0', o: { keepalive: true } }])
+    // trop gros : pas de keepalive
+    saved.length = 0
+    ed.rename('y'.repeat(70000))
+    expect(fire().defaultPrevented).toBe(true)
+    expect(saved).toHaveLength(0)
+  })
+
+  it('backoff 2 s, 4 s, 8 s sur erreur réseau et 5xx, plafonné ; nouvelle édition = nouvel essai', async () => {
+    const { api, ed } = await opened()
+    api.failWith = new ApiError(503, {})
+    ed.rename('R')
+    await vi.advanceTimersByTimeAsync(800)
+    expect(api.saves).toHaveLength(1)
+    expect(ed.saveState.value).toBe('error')
+    expect(ed.saveError.value).toBeTruthy()
+    await vi.advanceTimersByTimeAsync(1999)
+    expect(api.saves).toHaveLength(1)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(api.saves).toHaveLength(2)
+    await vi.advanceTimersByTimeAsync(3999)
+    expect(api.saves).toHaveLength(2)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(api.saves).toHaveLength(3)
+    await vi.advanceTimersByTimeAsync(8000)
+    expect(api.saves).toHaveLength(4)
+    api.failWith = null
+    await vi.advanceTimersByTimeAsync(16000)
+    expect(api.saves).toHaveLength(5)
+    expect(ed.saveState.value).toBe('saved')
+    expect(ed.saveError.value).toBeNull()
+  })
+
+  it('pas de nouvel essai automatique sur 400/404 ; une édition relance', async () => {
+    const { api, ed } = await opened()
+    api.failWith = new ApiError(400, { error: 'invalid', message: 'Carte invalide' })
+    ed.rename('R')
+    await vi.advanceTimersByTimeAsync(800)
+    expect(ed.saveState.value).toBe('error')
+    expect(ed.saveError.value).toBe('Carte invalide')
+    await vi.advanceTimersByTimeAsync(120000)
+    expect(api.saves).toHaveLength(1)
+    api.failWith = null
+    ed.rename('R2')
+    await vi.advanceTimersByTimeAsync(800)
+    expect(api.saves).toHaveLength(2)
+    expect(ed.saveState.value).toBe('saved')
+  })
+
+  it('remove sur le nœud en cours de création ne laisse rien dans l’historique', async () => {
+    const { ed } = await opened()
+    ed.addChild()
+    const id = ed.editingId.value!
+    ed.remove()
+    expect(findNode(ed.doc.value!.root, id)).toBeNull()
+    expect(ed.editingId.value).toBeNull()
+    expect(ed.canUndo.value).toBe(false)
   })
 })

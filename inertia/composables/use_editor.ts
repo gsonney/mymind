@@ -15,7 +15,26 @@ interface SaveJob {
   doc: MapDocument
 }
 
-const RETRY_MS = 5000
+const RETRY_BASE_MS = 2000
+const RETRY_MAX_MS = 60000
+const KEEPALIVE_MAX_BYTES = 60000
+
+export class UnsavedChangesError extends Error {
+  constructor() {
+    super('La carte contient des modifications non enregistrées.')
+    this.name = 'UnsavedChangesError'
+  }
+}
+
+function describeError(error: unknown): string {
+  if (error instanceof ApiError) {
+    const body = error.body as { message?: unknown } | null
+    if (error.status >= 500) return 'Le serveur a rencontré une erreur. Nouvel essai en cours.'
+    if (body && typeof body === 'object' && typeof body.message === 'string') return body.message
+    return 'La carte n’a pas pu être enregistrée.'
+  }
+  return 'Connexion impossible. Nouvel essai en cours.'
+}
 
 export function useEditor(api: MapApi, widthOf: WidthOf, opts: { debounceMs?: number } = {}) {
   const debounceMs = opts.debounceMs ?? 800
@@ -26,6 +45,7 @@ export function useEditor(api: MapApi, widthOf: WidthOf, opts: { debounceMs?: nu
   const editingId = ref<string | null>(null)
   const editReplace = ref(false)
   const saveState = ref<SaveState>('saved')
+  const saveError = ref<string | null>(null)
   const canUndo = ref(false)
   const canRedo = ref(false)
 
@@ -42,6 +62,7 @@ export function useEditor(api: MapApi, widthOf: WidthOf, opts: { debounceMs?: nu
   let pending: SaveJob | null = null
   let inflight: Promise<void> | null = null
   let timer: ReturnType<typeof setTimeout> | null = null
+  let failures = 0
 
   function history(): History | null {
     return slug.value ? (histories.get(slug.value) ?? null) : null
@@ -72,6 +93,8 @@ export function useEditor(api: MapApi, widthOf: WidthOf, opts: { debounceMs?: nu
     if (!slug.value || !doc.value) return
     pending = { slug: slug.value, doc: doc.value }
     if (saveState.value === 'conflict') return
+    failures = 0
+    saveError.value = null
     saveState.value = inflight ? 'saving' : 'pending'
     if (!inflight) schedule(debounceMs)
   }
@@ -85,6 +108,8 @@ export function useEditor(api: MapApi, widthOf: WidthOf, opts: { debounceMs?: nu
       try {
         const result = await api.save(job.slug, job.doc, hashes.get(job.slug) ?? null)
         hashes.set(job.slug, result.hash)
+        failures = 0
+        saveError.value = null
         saveState.value = pending ? 'pending' : 'saved'
       } catch (error) {
         pending = pending ?? job
@@ -92,7 +117,12 @@ export function useEditor(api: MapApi, widthOf: WidthOf, opts: { debounceMs?: nu
           saveState.value = 'conflict'
         } else {
           saveState.value = 'error'
-          schedule(RETRY_MS)
+          saveError.value = describeError(error)
+          const retryable = !(error instanceof ApiError) || error.status >= 500
+          if (retryable) {
+            failures += 1
+            schedule(Math.min(RETRY_BASE_MS * 2 ** (failures - 1), RETRY_MAX_MS))
+          }
         }
       }
     })()
@@ -122,6 +152,7 @@ export function useEditor(api: MapApi, widthOf: WidthOf, opts: { debounceMs?: nu
       return
     }
     pending = null
+    saveError.value = null
     const loaded = await api.get(target)
     hashes.set(target, loaded.hash)
     histories.get(target)?.clear()
@@ -137,16 +168,25 @@ export function useEditor(api: MapApi, widthOf: WidthOf, opts: { debounceMs?: nu
 
   // --- Ouverture ------------------------------------------------------------
 
-  async function open(next: string): Promise<void> {
+  async function open(next: string, options: { discard?: boolean } = {}): Promise<void> {
     await flush()
+    if (pending && !options.discard) throw new UnsavedChangesError()
     const loaded = await api.get(next)
-    // Un conflit non résolu sur la carte quittée est abandonné.
+    // Une modification faite pendant le chargement cible encore la carte
+    // quittée : on l'enregistre avant de changer de carte.
+    await flush()
+    if (pending && !options.discard) throw new UnsavedChangesError()
     pending = null
     clearTimer()
+    failures = 0
+    saveError.value = null
     slug.value = next
     doc.value = loaded.doc
+    const known = hashes.get(next)
     hashes.set(next, loaded.hash)
-    if (!histories.has(next)) histories.set(next, new History())
+    const stack = histories.get(next)
+    if (!stack) histories.set(next, new History())
+    else if (known !== undefined && known !== loaded.hash) stack.clear()
     selection.value = loaded.doc.root.id
     editingId.value = null
     creating = null
@@ -249,6 +289,10 @@ export function useEditor(api: MapApi, widthOf: WidthOf, opts: { debounceMs?: nu
 
   function remove() {
     if (!doc.value || !selection.value) return
+    if (creating && creating.id === selection.value) {
+      commitEdit('')
+      return
+    }
     const result = tree.removeNode(doc.value, selection.value)
     editingId.value = null
     creating = null
@@ -301,12 +345,20 @@ export function useEditor(api: MapApi, widthOf: WidthOf, opts: { debounceMs?: nu
 
   // --- Fermeture de page ----------------------------------------------------
 
-  function onBeforeUnload() {
-    if (pending && saveState.value !== 'conflict') {
+  function onBeforeUnload(event: BeforeUnloadEvent) {
+    const state = saveState.value
+    const unsaved = !!pending || !!inflight || state === 'error' || state === 'conflict'
+    if (!unsaved) return
+    event.preventDefault()
+    event.returnValue = ''
+    if (pending && !inflight && state !== 'conflict' && state !== 'error') {
       const job = pending
-      void api
-        .save(job.slug, job.doc, hashes.get(job.slug) ?? null, { keepalive: true })
-        .catch(() => {})
+      const hash = hashes.get(job.slug) ?? null
+      const size = new TextEncoder().encode(JSON.stringify({ doc: job.doc, expectedHash: hash }))
+        .length
+      if (size < KEEPALIVE_MAX_BYTES) {
+        void api.save(job.slug, job.doc, hash, { keepalive: true }).catch(() => {})
+      }
     }
   }
 
@@ -327,6 +379,7 @@ export function useEditor(api: MapApi, widthOf: WidthOf, opts: { debounceMs?: nu
     editingId,
     editReplace,
     saveState,
+    saveError,
     layout,
     canUndo,
     canRedo,
