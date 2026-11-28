@@ -94,6 +94,18 @@ describe('addChild / addSibling', () => {
     const r = addSibling(make(), 'L1')
     expect(findNode(r.doc.root, r.id)!.side).toBe('left')
   })
+  it('addChild sur parent inconnu : doc inchangé', () => {
+    const doc = make()
+    const r = addChild(doc, 'nope')
+    expect(r.doc).toBe(doc)
+    expect(r.id).toBe('nope')
+  })
+  it('addSibling sur id inconnu : doc inchangé', () => {
+    const doc = make()
+    const r = addSibling(doc, 'nope')
+    expect(r.doc).toBe(doc)
+    expect(r.id).toBe('nope')
+  })
   it('addSibling sur la racine = addChild', () => {
     const r = addSibling(make(), 'root')
     expect(findParent(r.doc.root, r.id)!.id).toBe('root')
@@ -128,6 +140,15 @@ describe('removeNode', () => {
   })
   it('sinon le parent', () => {
     expect(removeNode(make(), 'R1a1').selection).toBe('R1a')
+  })
+  it('enfants de racine : voisin du même côté', () => {
+    expect(removeNode(make(), 'R2').selection).toBe('R1')
+    expect(removeNode(make(), 'R1').selection).toBe('R2')
+    expect(removeNode(make(), 'L1').selection).toBe('L2')
+  })
+  it('seul enfant d’un côté : sélectionne la racine', () => {
+    const r = removeNode(removeNode(make(), 'R1').doc, 'R2')
+    expect(r.selection).toBe('root')
   })
   it('racine inchangée', () => {
     const doc = make()

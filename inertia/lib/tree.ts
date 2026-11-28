@@ -74,6 +74,7 @@ export function addChild(
   parentId: string,
   side?: Side
 ): { doc: MapDocument; id: string } {
+  if (!findNode(doc.root, parentId)) return { doc, id: parentId }
   const id = newNodeId()
   const child: MapNode = { id, text: '', children: [] }
   if (parentId === doc.root.id) child.side = side ?? 'right'
@@ -85,6 +86,7 @@ export function addSibling(
   id: string,
   side?: Side
 ): { doc: MapDocument; id: string } {
+  if (!findNode(doc.root, id)) return { doc, id }
   const parent = findParent(doc.root, id)
   if (!parent) return addChild(doc, doc.root.id, side)
   const sibling = parent.children.find((c) => c.id === id)!
@@ -106,7 +108,10 @@ export function removeNode(
   const parent = findParent(doc.root, id)
   if (!parent) return { doc, selection: id === doc.root.id ? id : doc.root.id }
   const index = parent.children.findIndex((c) => c.id === id)
-  const selection = (parent.children[index + 1] ?? parent.children[index - 1] ?? parent).id
+  const isRootLevel = parent.id === doc.root.id
+  const next = neighborIndex(parent, isRootLevel, id, 1)
+  const prev = neighborIndex(parent, isRootLevel, id, -1)
+  const selection = (next >= 0 ? parent.children[next] : prev >= 0 ? parent.children[prev] : parent).id
   const root = updateNode(doc.root, parent.id, (p) => ({
     ...p,
     children: p.children.filter((c) => c.id !== id),
