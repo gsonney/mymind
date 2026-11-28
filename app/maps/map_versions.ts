@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process'
-import { readFile, realpath } from 'node:fs/promises'
+import { readFile } from 'node:fs/promises'
 import { promisify } from 'node:util'
 import { MapValidationError, validateMapDocument } from '#shared/map_document'
 import type { MapDocument, MapVersion } from '#shared/map_document'
@@ -30,11 +30,10 @@ export class MapVersions {
     return `${slug}.json`
   }
 
-  /** Vrai seulement si le dossier des cartes est la racine d'un dépôt git. */
+  /** Vrai si le dossier des cartes est dans un dépôt git (racine ou sous-dossier). */
   async isRepo(): Promise<boolean> {
     try {
-      const top = (await this.git(['rev-parse', '--show-toplevel'])).trim()
-      return (await realpath(top)) === (await realpath(this.dir))
+      return (await this.git(['rev-parse', '--is-inside-work-tree'])).trim() === 'true'
     } catch {
       return false
     }
@@ -74,7 +73,7 @@ export class MapVersions {
     }
     let content: string
     try {
-      content = await this.git(['show', `${sha}:${file}`])
+      content = await this.git(['show', `${sha}:./${file}`])
     } catch {
       throw new MapNotFoundError('Version introuvable.')
     }
@@ -94,7 +93,7 @@ export class MapVersions {
     }
     if (await this.isTracked(slug)) {
       try {
-        if ((await this.git(['show', `HEAD:${file}`])) === current) return { status: 'unchanged' }
+        if ((await this.git(['show', `HEAD:./${file}`])) === current) return { status: 'unchanged' }
       } catch {
         // pas encore de HEAD : on committe
       }

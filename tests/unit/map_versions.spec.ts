@@ -1,6 +1,6 @@
 import { test } from '@japa/runner'
 import { execFile } from 'node:child_process'
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
@@ -90,5 +90,32 @@ test.group('MapVersions', () => {
     await assert.rejects(() => versions.show('carte', 'abcdef0'))
     await assert.rejects(() => versions.commit('carte', '  '))
     await assert.rejects(() => versions.commit('../x', 'm'))
+  })
+
+  test('dossier des cartes en sous-dossier d’un dépôt', async ({ assert, cleanup }) => {
+    const root = await tempDir(cleanup, true)
+    const dir = join(root, 'maps')
+    await mkdir(dir)
+    await writeFile(join(root, 'autre.txt'), 'y')
+    await run('git', ['add', 'autre.txt'], { cwd: root })
+    await writeMap(dir, 'Un')
+    const versions = new MapVersions(dir)
+    assert.isTrue(await versions.isRepo())
+    const first = await versions.commit('carte', 'Première')
+    assert.equal(first.status, 'committed')
+    assert.deepEqual(await versions.commit('carte', 'Rien'), { status: 'unchanged' })
+    await writeMap(dir, 'Deux')
+    await versions.commit('carte', 'Seconde')
+    assert.deepEqual(
+      (await versions.list('carte')).map((v) => v.message),
+      ['Seconde', 'Première']
+    )
+    assert.equal((await versions.show('carte', (first as { sha: string }).sha)).title, 'Un')
+    const { stdout: files } = await run('git', ['show', '--name-only', '--format=', 'HEAD~1'], {
+      cwd: root,
+    })
+    assert.equal(files.trim(), 'maps/carte.json')
+    const { stdout: staged } = await run('git', ['diff', '--cached', '--name-only'], { cwd: root })
+    assert.equal(staged.trim(), 'autre.txt')
   })
 })
