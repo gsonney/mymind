@@ -1,8 +1,9 @@
 import { test } from '@japa/runner'
-import { mkdtemp, readdir, rm, writeFile, readFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, rm, writeFile, readFile } from 'node:fs/promises'
 import { createHash } from 'node:crypto'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { serializeMapDocument } from '#shared/map_document'
 import { MapStore } from '../../app/maps/map_store.js'
 import { MapConflictError } from '../../app/maps/errors.js'
 
@@ -56,13 +57,41 @@ test.group('MapStore', () => {
     }
   })
 
-  test('write avec null force et ne laisse pas de .tmp', async ({ assert, cleanup }) => {
+  test('write avec null force même si le fichier a changé sur disque', async ({
+    assert,
+    cleanup,
+  }) => {
     const { store, dir } = await withStore(cleanup)
-    const { slug, doc } = await store.create('Projet')
+    const { slug, doc, hash } = await store.create('Projet')
+    await writeFile(join(dir, `${slug}.json`), serializeMapDocument({ ...doc, title: 'Externe' }))
+    try {
+      await store.write(slug, doc, hash)
+      assert.fail('conflit attendu')
+    } catch (error) {
+      assert.instanceOf(error, MapConflictError)
+    }
     const result = await store.write(slug, { ...doc, title: 'Autre' }, null)
     const reread = await store.read(slug)
     assert.equal(reread.hash, result.hash)
     assert.equal(reread.doc.title, 'Autre')
+    const files = await readdir(dir)
+    assert.isFalse(files.some((f) => f.endsWith('.tmp')))
+  })
+
+  test('write nettoie le .tmp et propage l’erreur si le rename échoue', async ({
+    assert,
+    cleanup,
+  }) => {
+    const { store, dir } = await withStore(cleanup)
+    const { doc } = await store.create('Projet')
+    await mkdir(join(dir, 'cible.json'))
+    let failed = false
+    try {
+      await store.write('cible', doc, null)
+    } catch {
+      failed = true
+    }
+    assert.isTrue(failed)
     const files = await readdir(dir)
     assert.isFalse(files.some((f) => f.endsWith('.tmp')))
   })

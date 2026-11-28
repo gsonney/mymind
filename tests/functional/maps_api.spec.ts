@@ -24,8 +24,12 @@ async function call(method: string, path: string, body?: unknown) {
 test.group('API /api/maps', (group) => {
   group.each.setup(async () => {
     const dir = await mkdtemp(join(tmpdir(), 'mymind-api-'))
+    const previous = env.get('MAPS_DIR')
     env.set('MAPS_DIR', dir)
-    return () => rm(dir, { recursive: true, force: true })
+    return async () => {
+      env.set('MAPS_DIR', previous as string)
+      await rm(dir, { recursive: true, force: true })
+    }
   })
 
   test('cycle complet', async ({ assert }) => {
@@ -84,5 +88,16 @@ test.group('API /api/maps', (group) => {
     const res = await call('GET', '/api/maps/..%2Fetc')
     assert.equal(res.status, 400)
     assert.equal(res.body.error, 'invalid')
+  })
+
+  test('PUT réécrit updatedAt côté serveur', async ({ assert }) => {
+    const created = await call('POST', '/api/maps', { title: 'Horloge' })
+    const old = '2000-01-01T00:00:00.000Z'
+    const put = await call('PUT', '/api/maps/horloge', {
+      doc: { ...created.body.doc, updatedAt: old },
+      expectedHash: created.body.hash,
+    })
+    assert.equal(put.status, 200)
+    assert.isAbove(Date.parse(put.body.doc.updatedAt), Date.parse(old))
   })
 })

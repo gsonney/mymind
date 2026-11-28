@@ -9,10 +9,6 @@ function store(): MapStore {
   return new MapStore(app.makePath(env.get('MAPS_DIR') ?? 'maps'))
 }
 
-function checkSlug(slug: string): void {
-  if (!MapStore.isValidSlug(slug)) throw new MapValidationError('Identifiant de carte invalide.')
-}
-
 /** Exécute l'action et traduit les erreurs du stockage en réponses JSON. */
 async function respond(
   response: HttpContext['response'],
@@ -57,14 +53,12 @@ export default class MapsController {
 
   async show({ params, response }: HttpContext) {
     return respond(response, async () => {
-      checkSlug(params.slug)
       return store().read(params.slug)
     })
   }
 
   async update({ params, request, response }: HttpContext) {
     return respond(response, async () => {
-      checkSlug(params.slug)
       const expectedHash = request.input('expectedHash')
       if (expectedHash !== null && typeof expectedHash !== 'string') {
         throw new MapValidationError('L’empreinte attendue est invalide.')
@@ -75,7 +69,6 @@ export default class MapsController {
 
   async destroy({ params, response }: HttpContext) {
     return respond(response, async () => {
-      checkSlug(params.slug)
       await store().remove(params.slug)
       return response.noContent()
     })
@@ -83,7 +76,6 @@ export default class MapsController {
 
   async duplicate({ params, response }: HttpContext) {
     return respond(response, async () => {
-      checkSlug(params.slug)
       return response.created(await store().duplicate(params.slug))
     })
   }
