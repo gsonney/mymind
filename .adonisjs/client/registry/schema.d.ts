@@ -21,6 +21,136 @@ export interface Registry {
       rawResponse: ExtractRawResponse<unknown>
     }
   }
+  'maps.index': {
+    methods: ["GET","HEAD"]
+    pattern: '/api/maps'
+    types: {
+      body: {}
+      paramsTuple: []
+      params: {}
+      query: {}
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/maps_controller').default['index']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/maps_controller').default['index']>>>
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/maps_controller').default['index']>>>
+    }
+  }
+  'maps.store': {
+    methods: ["POST"]
+    pattern: '/api/maps'
+    types: {
+      body: {}
+      paramsTuple: []
+      params: {}
+      query: {}
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/maps_controller').default['store']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/maps_controller').default['store']>>>
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/maps_controller').default['store']>>>
+    }
+  }
+  'maps.import': {
+    methods: ["POST"]
+    pattern: '/api/maps/import'
+    types: {
+      body: {}
+      paramsTuple: []
+      params: {}
+      query: {}
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/maps_controller').default['import']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/maps_controller').default['import']>>>
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/maps_controller').default['import']>>>
+    }
+  }
+  'maps.show': {
+    methods: ["GET","HEAD"]
+    pattern: '/api/maps/:slug'
+    types: {
+      body: {}
+      paramsTuple: [ParamValue]
+      params: { slug: ParamValue }
+      query: {}
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/maps_controller').default['show']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/maps_controller').default['show']>>>
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/maps_controller').default['show']>>>
+    }
+  }
+  'maps.update': {
+    methods: ["PUT"]
+    pattern: '/api/maps/:slug'
+    types: {
+      body: {}
+      paramsTuple: [ParamValue]
+      params: { slug: ParamValue }
+      query: {}
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/maps_controller').default['update']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/maps_controller').default['update']>>>
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/maps_controller').default['update']>>>
+    }
+  }
+  'maps.destroy': {
+    methods: ["DELETE"]
+    pattern: '/api/maps/:slug'
+    types: {
+      body: {}
+      paramsTuple: [ParamValue]
+      params: { slug: ParamValue }
+      query: {}
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/maps_controller').default['destroy']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/maps_controller').default['destroy']>>>
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/maps_controller').default['destroy']>>>
+    }
+  }
+  'maps.duplicate': {
+    methods: ["POST"]
+    pattern: '/api/maps/:slug/duplicate'
+    types: {
+      body: {}
+      paramsTuple: [ParamValue]
+      params: { slug: ParamValue }
+      query: {}
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/maps_controller').default['duplicate']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/maps_controller').default['duplicate']>>>
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/maps_controller').default['duplicate']>>>
+    }
+  }
+  'map_versions.index': {
+    methods: ["GET","HEAD"]
+    pattern: '/api/maps/:slug/versions'
+    types: {
+      body: {}
+      paramsTuple: [ParamValue]
+      params: { slug: ParamValue }
+      query: {}
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/map_versions_controller').default['index']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/map_versions_controller').default['index']>>>
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/map_versions_controller').default['index']>>>
+    }
+  }
+  'map_versions.show': {
+    methods: ["GET","HEAD"]
+    pattern: '/api/maps/:slug/versions/:sha'
+    types: {
+      body: {}
+      paramsTuple: [ParamValue, ParamValue]
+      params: { slug: ParamValue; sha: ParamValue }
+      query: {}
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/map_versions_controller').default['show']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/map_versions_controller').default['show']>>>
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/map_versions_controller').default['show']>>>
+    }
+  }
+  'map_versions.store': {
+    methods: ["POST"]
+    pattern: '/api/maps/:slug/versions'
+    types: {
+      body: {}
+      paramsTuple: [ParamValue]
+      params: { slug: ParamValue }
+      query: {}
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/map_versions_controller').default['store']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/map_versions_controller').default['store']>>>
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/map_versions_controller').default['store']>>>
+    }
+  }
 }
 
 export namespace Route {
