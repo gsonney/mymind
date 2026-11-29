@@ -380,6 +380,8 @@ export function useEditor(api: MapApi, widthOf: WidthOf, opts: { debounceMs?: nu
         JSON.stringify({ doc: job.doc, expectedHash: hash })
       ).length
       if (size < KEEPALIVE_MAX_BYTES) {
+        // Le debounce ne doit pas relancer une seconde sauvegarde du même job (empreinte périmée).
+        clearTimer()
         void api
           .save(job.slug, job.doc, hash, { keepalive: true })
           .then((result) => {
@@ -390,7 +392,10 @@ export function useEditor(api: MapApi, widthOf: WidthOf, opts: { debounceMs?: nu
               if (!inflight && saveState.value === 'pending') saveState.value = 'saved'
             }
           })
-          .catch(() => {})
+          .catch(() => {
+            // Échec : le job reste à enregistrer, on reprogramme la sauvegarde normale.
+            if (pending === job && !inflight && !timer) schedule(debounceMs)
+          })
       }
     }
   }

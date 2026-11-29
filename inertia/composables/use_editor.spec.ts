@@ -230,6 +230,28 @@ describe('useEditor', () => {
     expect(ed.saveState.value).toBe('saved')
   })
 
+  it('beforeunload : keepalive en vol + debounce écoulé → pas de seconde sauvegarde du même job', async () => {
+    const { api, ed } = await opened()
+    const calls: { h: string | null; keepalive: boolean }[] = []
+    let fail!: () => void
+    api.save = (s: string, d: MapDocument, h: string | null, o?: any) => {
+      calls.push({ h, keepalive: !!o?.keepalive })
+      if (o?.keepalive) return new Promise((_, reject) => (fail = () => reject(new Error('net'))))
+      return Promise.resolve({ hash: 'n', doc: d })
+    }
+    ed.rename('Z')
+    window.dispatchEvent(new Event('beforeunload', { cancelable: true }))
+    await vi.advanceTimersByTimeAsync(800)
+    expect(calls).toEqual([{ h: 'h-a-0', keepalive: true }])
+    // échec du keepalive : la sauvegarde normale est reprogrammée
+    fail()
+    await vi.advanceTimersByTimeAsync(0)
+    await vi.advanceTimersByTimeAsync(800)
+    expect(calls).toHaveLength(2)
+    expect(calls[1].keepalive).toBe(false)
+    expect(ed.saveState.value).toBe('saved')
+  })
+
   it('remove sur le nœud en cours d’édition : editingId nul, sélection valide', async () => {
     const { ed } = await opened()
     ed.addChild()
