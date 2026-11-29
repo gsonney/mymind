@@ -27,8 +27,6 @@ export default defineConfig({
   */
   commands: [
     () => import('@adonisjs/core/commands'),
-    () => import('@adonisjs/lucid/commands'),
-    () => import('@adonisjs/session/commands'),
     () => import('@adonisjs/inertia/commands'),
   ],
 
