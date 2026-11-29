@@ -62,4 +62,25 @@ test.group('Pages', (group) => {
     assert.equal(body.component, 'editor')
     assert.equal(body.props.initialSlug, 'inconnue')
   })
+
+  test('Host étranger : 403 sur / et /maps/:slug, 200 avec le bon Host', async ({ assert }) => {
+    const address = server.getNodeServer()!.address() as AddressInfo
+    const http = await import('node:http')
+    const get = (path: string, host: string) =>
+      new Promise<number>((resolve, reject) => {
+        const req = http.request(
+          { host: '127.0.0.1', port: address.port, path, headers: { host } },
+          (res) => {
+            res.resume()
+            resolve(res.statusCode ?? 0)
+          }
+        )
+        req.on('error', reject)
+        req.end()
+      })
+    assert.equal(await get('/', 'evil.example'), 403)
+    assert.equal(await get('/maps/x', 'evil.example'), 403)
+    assert.equal(await get('/', `127.0.0.1:${address.port}`), 200)
+    assert.equal(await get('/maps/x', `localhost:${address.port}`), 200)
+  })
 })
