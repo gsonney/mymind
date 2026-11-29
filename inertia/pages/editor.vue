@@ -316,18 +316,18 @@ async function reloadConflict() {
       await refreshMaps()
       const next = maps.value.find((m) => m.slug !== editor.slug.value) ?? null
       if (next) await openSlug(next.slug, true)
-      else await createMap('Ma première carte')
+      else await createMap('Ma première carte', true)
     } else {
       say('La carte n’a pas pu être rechargée.')
     }
   }
 }
 
-async function createMap(title = 'Nouvelle carte') {
+async function createMap(title = 'Nouvelle carte', discard = false) {
   try {
     const created = await api.create(title)
     await refreshMaps()
-    if (await openSlug(created.slug)) {
+    if (await openSlug(created.slug, discard)) {
       const root = editor.doc.value?.root.id
       if (root) {
         typedSeed.value = ''
