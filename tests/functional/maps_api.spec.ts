@@ -156,17 +156,22 @@ test.group('API /api/maps — sécurité locale', (group) => {
     assert,
   }) => {
     await call('POST', '/api/maps', { title: 'Voyage' })
-    const dup = (headers: Record<string, string>) =>
-      fetch(`${baseUrl()}/api/maps/voyage/duplicate`, { method: 'POST', headers })
-    const cross = await dup({ 'sec-fetch-site': 'cross-site' })
+    const dup = async (headers: Record<string, string>) => {
+      const res = await fetch(`${baseUrl()}/api/maps/voyage/duplicate`, { method: 'POST', headers })
+      return res.status
+    }
+    const cross = await fetch(`${baseUrl()}/api/maps/voyage/duplicate`, {
+      method: 'POST',
+      headers: { 'sec-fetch-site': 'cross-site' },
+    })
     assert.equal(cross.status, 403)
     assert.deepEqual(await cross.json(), { error: 'forbidden' })
-    assert.equal((await dup({ 'sec-fetch-site': 'same-site' })).status, 403)
-    assert.equal((await dup({ origin: 'https://evil.example' })).status, 403)
+    assert.equal(await dup({ 'sec-fetch-site': 'same-site' }), 403)
+    assert.equal(await dup({ origin: 'https://evil.example' }), 403)
     const list = await call('GET', '/api/maps')
     assert.lengthOf(list.body, 1)
-    assert.equal((await dup({ 'sec-fetch-site': 'same-origin', 'origin': baseUrl() })).status, 201)
-    assert.equal((await dup({ 'sec-fetch-site': 'none' })).status, 201)
+    assert.equal(await dup({ 'sec-fetch-site': 'same-origin', 'origin': baseUrl() }), 201)
+    assert.equal(await dup({ 'sec-fetch-site': 'none' }), 201)
   })
 
   test('POST en formulaire : 415', async ({ assert }) => {

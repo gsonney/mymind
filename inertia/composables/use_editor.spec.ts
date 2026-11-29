@@ -234,7 +234,7 @@ describe('useEditor', () => {
     const { api, ed } = await opened()
     const calls: { h: string | null; keepalive: boolean }[] = []
     let fail!: () => void
-    api.save = (s: string, d: MapDocument, h: string | null, o?: any) => {
+    api.save = (_s: string, d: MapDocument, h: string | null, o?: any) => {
       calls.push({ h, keepalive: !!o?.keepalive })
       if (o?.keepalive) return new Promise((_, reject) => (fail = () => reject(new Error('net'))))
       return Promise.resolve({ hash: 'n', doc: d })
