@@ -6,8 +6,15 @@ defineEmits<{ (e: 'in'): void; (e: 'out'): void; (e: 'center'): void }>()
 <template>
   <div class="zoom-controls" role="group" aria-label="Zoom">
     <button type="button" aria-label="Zoom arrière" @click="$emit('out')">−</button>
-    <button type="button" class="value" aria-label="Recentrer la carte" @click="$emit('center')">
-      {{ Math.round(zoom * 100) }} %
+    <span class="value" aria-live="off">{{ Math.round(zoom * 100) }} %</span>
+    <button
+      type="button"
+      class="center"
+      aria-label="Recentrer la carte"
+      title="Recentrer la carte"
+      @click="$emit('center')"
+    >
+      ⌖
     </button>
     <button type="button" aria-label="Zoom avant" @click="$emit('in')">+</button>
   </div>
@@ -49,6 +56,11 @@ button:focus-visible {
 .value {
   min-width: 56px;
   font-size: 12.5px;
+  color: var(--text-muted);
+  text-align: center;
+}
+.center {
+  font-size: 15px;
   color: var(--text-muted);
 }
 </style>

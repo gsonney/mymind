@@ -158,6 +158,15 @@ async function previewVersion(sha: string) {
     say(apiMessage(error, 'Cette version n’a pas pu être ouverte.'))
   }
 }
+const isMac =
+  typeof navigator !== 'undefined' &&
+  /mac|iphone|ipad/i.test(
+    (navigator as Navigator & { userAgentData?: { platform?: string } }).userAgentData?.platform ||
+      navigator.platform ||
+      ''
+  )
+const undoKey = isMac ? 'Cmd+Z' : 'Ctrl+Z'
+
 function restoreVersion() {
   const current = preview.value
   if (!current) return
@@ -167,7 +176,7 @@ function restoreVersion() {
   }
   editor.restore(current.doc)
   preview.value = null
-  say('Version restaurée — Ctrl+Z pour annuler')
+  say(`Version restaurée — ${undoKey} pour annuler`)
   refocus()
 }
 
@@ -246,7 +255,15 @@ useKeyboard(
     center: () => canvasRef.value?.center(),
     panned: computed(() => canvasRef.value?.panned ?? false),
   },
-  { disabled: computed(() => !!pending.value || !!preview.value || saveDialog.value) }
+  {
+    disabled: computed(
+      () =>
+        !!pending.value ||
+        !!preview.value ||
+        saveDialog.value ||
+        editor.saveState.value === 'conflict'
+    ),
+  }
 )
 
 // --- Focus ------------------------------------------------------------------------
@@ -290,6 +307,22 @@ async function openSlug(slug: string, discard = false): Promise<boolean> {
   }
 }
 
+async function reloadConflict() {
+  try {
+    await editor.resolveConflict('reload')
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404) {
+      say('Carte introuvable')
+      await refreshMaps()
+      const next = maps.value.find((m) => m.slug !== editor.slug.value) ?? null
+      if (next) await openSlug(next.slug, true)
+      else await createMap('Ma première carte')
+    } else {
+      say('La carte n’a pas pu être rechargée.')
+    }
+  }
+}
+
 async function createMap(title = 'Nouvelle carte') {
   try {
     const created = await api.create(title)
@@ -317,8 +350,16 @@ async function duplicateMap(slug: string) {
 }
 
 async function renameMap(slug: string, title: string) {
-  if (slug !== editor.slug.value && !(await openSlug(slug))) return
-  editor.rename(title)
+  if (slug === editor.slug.value) {
+    editor.rename(title)
+    return
+  }
+  try {
+    await api.rename(slug, title)
+    await refreshMaps()
+  } catch {
+    say('La carte n’a pas pu être renommée.')
+  }
 }
 
 async function askRemove(slug: string) {
@@ -334,7 +375,7 @@ async function askRemove(slug: string) {
     kind: 'remove',
     slug,
     message: tracked
-      ? `Supprimer « ${name} » ? Son historique de versions reste conservé.`
+      ? `Supprimer « ${name} » ? Son historique de versions reste conservé. Les modifications faites depuis la dernière version seront perdues.`
       : 'Cette carte n’a jamais été versionnée : elle sera perdue définitivement.',
   }
 }
@@ -511,6 +552,7 @@ const title = computed(() => editor.doc.value?.title ?? '')
           :save-state="editor.saveState.value"
           :theme="theme"
           :disabled="!editor.doc.value"
+          :retrying="editor.saveRetrying.value"
           @open-versions="openVersions"
           @import="importFile"
           @export="exportJson"
@@ -528,7 +570,7 @@ const title = computed(() => editor.doc.value?.title ?? '')
       </div>
       <ConflictBanner
         v-if="editor.saveState.value === 'conflict'"
-        @reload="editor.resolveConflict('reload')"
+        @reload="reloadConflict"
         @keep="editor.resolveConflict('keep')"
       />
       <Transition name="toast">

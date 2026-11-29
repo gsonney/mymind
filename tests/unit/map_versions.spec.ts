@@ -186,3 +186,22 @@ test.group('MapVersions', () => {
     assert.lengthOf(await versions.list('carte'), 1)
   })
 })
+
+test.group('MapVersions — JSON invalide', () => {
+  test('une ancienne version illisible donne une MapValidationError', async ({
+    assert,
+    cleanup,
+  }) => {
+    const dir = await tempDir(cleanup, true)
+    await writeFile(join(dir, 'carte.json'), '{ pas du json')
+    const versions = new MapVersions(dir)
+    const commit = await versions.commit('carte', 'Cassée')
+    const sha = (commit as { sha: string }).sha
+    await assert.rejects(() => versions.show('carte', sha), /illisible/)
+    try {
+      await versions.show('carte', sha)
+    } catch (error) {
+      assert.equal((error as Error).name, 'MapValidationError')
+    }
+  })
+})

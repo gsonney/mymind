@@ -8,6 +8,7 @@ const props = defineProps<{
   saveState: SaveState
   theme: ThemeName
   disabled?: boolean
+  retrying?: boolean
 }>()
 const emit = defineEmits<{
   (e: 'openVersions'): void
@@ -66,7 +67,9 @@ const stateLabel = (s: SaveState) =>
     : s === 'pending' || s === 'saving'
       ? 'Enregistrement…'
       : s === 'error'
-        ? 'Erreur d’enregistrement — nouvel essai…'
+        ? props.retrying
+          ? 'Erreur d’enregistrement — nouvel essai…'
+          : 'Erreur d’enregistrement'
         : 'Conflit'
 </script>
 

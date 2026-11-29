@@ -112,3 +112,59 @@ test.group('API /api/maps', (group) => {
     assert.isAbove(Date.parse(put.body.doc.updatedAt), Date.parse(old))
   })
 })
+
+test.group('API /api/maps — sécurité locale', (group) => {
+  group.each.setup(async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'mymind-sec-'))
+    const previous = env.get('MAPS_DIR')
+    env.set('MAPS_DIR', dir)
+    return async () => {
+      if (previous === undefined) {
+        env.set('MAPS_DIR', undefined as unknown as string)
+        delete process.env.MAPS_DIR
+      } else {
+        env.set('MAPS_DIR', previous)
+      }
+      await rm(dir, { recursive: true, force: true })
+    }
+  })
+
+  test('Host étranger : 403', async ({ assert }) => {
+    const address = server.getNodeServer()!.address() as AddressInfo
+    // fetch interdit de forcer Host : requête HTTP brute
+    const http = await import('node:http')
+    const status = await new Promise<number>((resolve, reject) => {
+      const req = http.request(
+        {
+          host: '127.0.0.1',
+          port: address.port,
+          path: '/api/maps',
+          headers: { host: 'evil.example' },
+        },
+        (res) => {
+          res.resume()
+          resolve(res.statusCode ?? 0)
+        }
+      )
+      req.on('error', reject)
+      req.end()
+    })
+    assert.equal(status, 403)
+  })
+
+  test('POST en formulaire : 415', async ({ assert }) => {
+    const res = await fetch(`${baseUrl()}/api/maps`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: 'title=Piratage',
+    })
+    assert.equal(res.status, 415)
+    const list = await call('GET', '/api/maps')
+    assert.lengthOf(list.body, 0)
+  })
+
+  test('POST JSON normal : 201', async ({ assert }) => {
+    const res = await call('POST', '/api/maps', { title: 'Légitime' })
+    assert.equal(res.status, 201)
+  })
+})

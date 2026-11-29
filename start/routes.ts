@@ -1,4 +1,5 @@
 import router from '@adonisjs/core/services/router'
+import { middleware } from '#start/kernel'
 
 const PagesController = () => import('#controllers/pages_controller')
 const MapsController = () => import('#controllers/maps_controller')
@@ -21,3 +22,4 @@ router
     router.post('/:slug/versions', [MapVersionsController, 'store'])
   })
   .prefix('/api/maps')
+  .use(middleware.localApi())

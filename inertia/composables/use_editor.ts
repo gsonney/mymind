@@ -49,6 +49,7 @@ export function useEditor(api: MapApi, widthOf: WidthOf, opts: { debounceMs?: nu
   const editReplace = ref(false)
   const saveState = ref<SaveState>('saved')
   const saveError = ref<string | null>(null)
+  const saveRetrying = ref(false)
   const canUndo = ref(false)
   const canRedo = ref(false)
 
@@ -104,6 +105,7 @@ export function useEditor(api: MapApi, widthOf: WidthOf, opts: { debounceMs?: nu
     if (saveState.value === 'conflict') return
     failures = 0
     saveError.value = null
+    saveRetrying.value = false
     saveState.value = inflight ? 'saving' : 'pending'
     if (!inflight) schedule(debounceMs)
   }
@@ -119,15 +121,19 @@ export function useEditor(api: MapApi, widthOf: WidthOf, opts: { debounceMs?: nu
         hashes.set(job.slug, result.hash)
         failures = 0
         saveError.value = null
+        saveRetrying.value = false
         saveState.value = pending ? 'pending' : 'saved'
       } catch (error) {
         pending = pending ?? job
-        if (error instanceof ApiError && error.status === 409) {
+        // 409 : modifiée ailleurs ; 404 : supprimée hors de l'application pendant l'édition.
+        if (error instanceof ApiError && (error.status === 409 || error.status === 404)) {
+          saveRetrying.value = false
           saveState.value = 'conflict'
         } else {
           saveState.value = 'error'
           saveError.value = describeError(error)
           const retryable = !(error instanceof ApiError) || error.status >= 500
+          saveRetrying.value = retryable
           if (retryable) {
             failures += 1
             schedule(Math.min(RETRY_BASE_MS * 2 ** (failures - 1), RETRY_MAX_MS))
@@ -160,9 +166,10 @@ export function useEditor(api: MapApi, widthOf: WidthOf, opts: { debounceMs?: nu
       await flush()
       return
     }
+    // Si la carte a disparu (404), l'erreur remonte et l'état « conflit » reste affiché.
+    const loaded = await api.get(target)
     pending = null
     saveError.value = null
-    const loaded = await api.get(target)
     hashes.set(target, loaded.hash)
     histories.get(target)?.clear()
     if (slug.value === target) {
@@ -373,7 +380,17 @@ export function useEditor(api: MapApi, widthOf: WidthOf, opts: { debounceMs?: nu
         JSON.stringify({ doc: job.doc, expectedHash: hash })
       ).length
       if (size < KEEPALIVE_MAX_BYTES) {
-        void api.save(job.slug, job.doc, hash, { keepalive: true }).catch(() => {})
+        void api
+          .save(job.slug, job.doc, hash, { keepalive: true })
+          .then((result) => {
+            // Si l'utilisateur reste sur la page, l'empreinte doit suivre, sinon faux conflit.
+            hashes.set(job.slug, result.hash)
+            if (pending === job) {
+              pending = null
+              if (!inflight && saveState.value === 'pending') saveState.value = 'saved'
+            }
+          })
+          .catch(() => {})
       }
     }
   }
@@ -396,6 +413,7 @@ export function useEditor(api: MapApi, widthOf: WidthOf, opts: { debounceMs?: nu
     editReplace,
     saveState,
     saveError,
+    saveRetrying,
     layout,
     canUndo,
     canRedo,

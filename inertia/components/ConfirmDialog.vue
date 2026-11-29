@@ -1,15 +1,16 @@
 <script setup lang="ts">
 import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 
-defineProps<{
+const emit = defineEmits<{ (e: 'confirm'): void; (e: 'cancel'): void }>()
+
+const props = defineProps<{
   message: string
   confirmLabel: string
   cancelLabel?: string
   danger?: boolean
 }>()
-const emit = defineEmits<{ (e: 'confirm'): void; (e: 'cancel'): void }>()
-
 const confirmButton = ref<HTMLButtonElement | null>(null)
+const cancelButton = ref<HTMLButtonElement | null>(null)
 
 function onKey(e: KeyboardEvent) {
   if (e.key === 'Escape') {
@@ -20,7 +21,7 @@ function onKey(e: KeyboardEvent) {
 onMounted(async () => {
   window.addEventListener('keydown', onKey)
   await nextTick()
-  confirmButton.value?.focus()
+  ;(props.danger ? cancelButton : confirmButton).value?.focus()
 })
 onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 </script>
@@ -30,7 +31,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
     <div class="dialog" role="dialog" aria-modal="true" :aria-label="message">
       <p>{{ message }}</p>
       <div class="actions">
-        <button type="button" class="ghost" @click="emit('cancel')">
+        <button ref="cancelButton" type="button" class="ghost" @click="emit('cancel')">
           {{ cancelLabel ?? 'Annuler' }}
         </button>
         <button

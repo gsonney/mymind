@@ -23,6 +23,7 @@ export interface MapApi {
     expectedHash: string | null,
     opts?: { keepalive?: boolean }
   ): Promise<{ hash: string; doc: MapDocument }>
+  rename(slug: string, title: string): Promise<void>
   remove(slug: string): Promise<void>
   duplicate(slug: string): Promise<Created>
   versions(slug: string): Promise<{ enabled: boolean; tracked: boolean; versions: MapVersion[] }>
@@ -71,6 +72,14 @@ export function createMapApi(base = '/api/maps'): MapApi {
     importDoc: (doc) => request('/import', 'POST', { doc }),
     save: (slug, doc, expectedHash, opts) =>
       request(`/${seg(slug)}`, 'PUT', { doc, expectedHash }, opts?.keepalive ?? false),
+    rename: async (slug, title) => {
+      const { doc, hash } = await request<{ doc: MapDocument; hash: string }>(`/${seg(slug)}`)
+      const renamedRoot = doc.root.text === doc.title ? { ...doc.root, text: title } : doc.root
+      await request(`/${seg(slug)}`, 'PUT', {
+        doc: { ...doc, title, root: renamedRoot },
+        expectedHash: hash,
+      })
+    },
     remove: async (slug) => {
       await request(`/${seg(slug)}`, 'DELETE')
     },

@@ -116,7 +116,15 @@ export class MapVersions {
     } catch {
       throw new MapNotFoundError('Version introuvable.')
     }
-    return validateMapDocument(JSON.parse(content))
+    let parsed: unknown
+    try {
+      parsed = JSON.parse(content)
+    } catch {
+      throw new MapValidationError(
+        'Cette version est illisible : son contenu n’est pas un JSON valide.'
+      )
+    }
+    return validateMapDocument(parsed)
   }
 
   async commit(slug: string, message: string): Promise<CommitResult> {

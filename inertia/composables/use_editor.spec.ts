@@ -182,6 +182,54 @@ describe('useEditor', () => {
     expect(ed.canUndo.value).toBe(false)
   })
 
+  it('404 au PUT : conflit ; keep recrée avec expectedHash null ; reload 404 remonte et garde le conflit', async () => {
+    const { api, ed } = await opened()
+    api.failWith = new ApiError(404, { error: 'not_found' })
+    ed.rename('Local')
+    await vi.advanceTimersByTimeAsync(800)
+    expect(ed.saveState.value).toBe('conflict')
+    expect(ed.saveRetrying.value).toBe(false)
+    api.get = async () => {
+      throw new ApiError(404, { error: 'not_found' })
+    }
+    await expect(ed.resolveConflict('reload')).rejects.toBeInstanceOf(ApiError)
+    expect(ed.saveState.value).toBe('conflict')
+    api.failWith = null
+    await ed.resolveConflict('keep')
+    expect(api.saves.at(-1)!.expectedHash).toBeNull()
+    expect(ed.saveState.value).toBe('saved')
+  })
+
+  it('erreur 5xx : saveRetrying vrai ; 400 : faux', async () => {
+    const { api, ed } = await opened()
+    api.failWith = new ApiError(503, {})
+    ed.rename('R')
+    await vi.advanceTimersByTimeAsync(800)
+    expect(ed.saveRetrying.value).toBe(true)
+    api.failWith = new ApiError(400, { message: 'non' })
+    ed.rename('R2')
+    await vi.advanceTimersByTimeAsync(800)
+    expect(ed.saveState.value).toBe('error')
+    expect(ed.saveRetrying.value).toBe(false)
+  })
+
+  it('beforeunload : le keepalive réussi met à jour l’empreinte (pas de faux 409 si on reste)', async () => {
+    const { api, ed } = await opened()
+    const real = api.save.bind(api)
+    api.save = async (s: string, d: MapDocument, h: string | null, o?: any) => {
+      if (o?.keepalive) return { hash: 'keep-1', doc: d }
+      return real(s, d, h)
+    }
+    ed.rename('Z')
+    window.dispatchEvent(new Event('beforeunload', { cancelable: true }))
+    await vi.advanceTimersByTimeAsync(0)
+    expect(ed.saveState.value).toBe('saved')
+    ed.rename('Z2')
+    await vi.advanceTimersByTimeAsync(800)
+    expect(api.saves.at(-1)!.expectedHash).toBe('keep-1')
+    expect(ed.saveState.value).toBe('saved')
+  })
+
   it('remove sur le nœud en cours d’édition : editingId nul, sélection valide', async () => {
     const { ed } = await opened()
     ed.addChild()
