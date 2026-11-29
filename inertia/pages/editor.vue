@@ -2,9 +2,11 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { Head } from '@inertiajs/vue3'
 import { serializeMapDocument } from '#shared/map_document'
-import type { MapSummary } from '#shared/map_document'
+import type { MapDocument, MapSummary, MapVersion } from '#shared/map_document'
 import ConfirmDialog from '~/components/ConfirmDialog.vue'
 import ConflictBanner from '~/components/ConflictBanner.vue'
+import SaveVersionDialog from '~/components/SaveVersionDialog.vue'
+import VersionsPanel from '~/components/VersionsPanel.vue'
 import MapCanvas from '~/components/map/MapCanvas.vue'
 import NodeEditor from '~/components/map/NodeEditor.vue'
 import Sidebar from '~/components/Sidebar.vue'
@@ -18,6 +20,7 @@ import { canvasWidthOf } from '~/lib/text_measure'
 import { focusCanvas, shouldRefocusCanvas } from '~/lib/focus'
 import { useTheme } from '~/lib/theme'
 import { findNode } from '~/lib/tree'
+import { layoutMap } from '~/lib/layout'
 
 // Types en ligne : un import `#shared` ferait inférer `never` à vue-tsc pour les props de page.
 type MapRow = { slug: string; title: string; updatedAt: string }
@@ -25,7 +28,8 @@ const props = defineProps<{ maps: MapRow[]; initialSlug: string | null }>()
 
 const api = createMapApi()
 const { theme, toggle: toggleTheme } = useTheme()
-const editor = useEditor(api, canvasWidthOf())
+const widthOf = canvasWidthOf()
+const editor = useEditor(api, widthOf)
 const canvasRef = ref<InstanceType<typeof MapCanvas> | null>(null)
 
 function sortMaps(list: MapSummary[]): MapSummary[] {
@@ -79,7 +83,120 @@ async function refreshMaps() {
 // --- Rendu -----------------------------------------------------------------
 
 // `ready` attend les polices avant la première mise en page.
-const target = computed(() => (ready.value ? editor.layout.value : null))
+// --- Versions : tiroir, aperçu en lecture seule, enregistrement ------------------
+const panelOpen = ref(false)
+const versionList = ref<MapVersion[]>([])
+const versionsEnabled = ref(true)
+const versionsLoading = ref(false)
+const versionsError = ref<string | null>(null)
+const preview = ref<{ sha: string; date: string; doc: MapDocument } | null>(null)
+const previewLayout = computed(() => (preview.value ? layoutMap(preview.value.doc, widthOf) : null))
+const saveDialog = ref(false)
+const saving = ref(false)
+const NO_REPO = 'Les versions sont désactivées : le dossier des cartes n’est pas dans un dépôt Git.'
+
+function apiMessage(error: unknown, fallback: string): string {
+  if (error instanceof ApiError) {
+    const body = error.body as { error?: string; message?: unknown } | null
+    if (body?.error === 'no_repo') return NO_REPO
+    if (body && typeof body.message === 'string') return body.message
+  }
+  return fallback
+}
+
+async function loadVersions() {
+  const slug = editor.slug.value
+  if (!slug) return
+  versionsLoading.value = true
+  versionsError.value = null
+  try {
+    const info = await api.versions(slug)
+    if (slug !== editor.slug.value) return
+    versionsEnabled.value = info.enabled
+    versionList.value = info.versions
+  } catch (error) {
+    versionsError.value = apiMessage(error, 'Les versions n’ont pas pu être chargées.')
+  } finally {
+    versionsLoading.value = false
+  }
+}
+
+function openVersions() {
+  if (panelOpen.value) return closeVersions()
+  panelOpen.value = true
+  void loadVersions()
+}
+function closeVersions() {
+  panelOpen.value = false
+  preview.value = null
+  refocus()
+}
+function closePreview() {
+  preview.value = null
+  refocus()
+}
+async function previewVersion(sha: string) {
+  const slug = editor.slug.value
+  const entry = versionList.value.find((v) => v.sha === sha)
+  if (!slug || !entry) return
+  try {
+    const doc = await api.version(slug, sha)
+    if (slug !== editor.slug.value || !panelOpen.value) return
+    editor.cancelEdit()
+    preview.value = { sha, date: entry.date, doc }
+  } catch (error) {
+    say(apiMessage(error, 'Cette version n’a pas pu être ouverte.'))
+  }
+}
+function restoreVersion() {
+  const current = preview.value
+  if (!current) return
+  editor.restore(current.doc)
+  preview.value = null
+  say('Version restaurée — Ctrl+Z pour annuler')
+  refocus()
+}
+function formatDate(date: string): string {
+  return new Date(date).toLocaleString('fr-FR', { dateStyle: 'long', timeStyle: 'short' })
+}
+
+function askSaveVersion() {
+  if (!editor.doc.value || preview.value || saveDialog.value) return
+  saveDialog.value = true
+}
+async function saveVersion(message: string) {
+  const slug = editor.slug.value
+  if (!slug || saving.value) return
+  saving.value = true
+  try {
+    await editor.flush()
+    const result = await api.commitVersion(slug, message)
+    saveDialog.value = false
+    say(
+      result.status === 'unchanged'
+        ? 'Aucun changement depuis la dernière version'
+        : 'Version enregistrée'
+    )
+    if (panelOpen.value) void loadVersions()
+  } catch (error) {
+    saveDialog.value = false
+    say(apiMessage(error, 'La version n’a pas pu être enregistrée.'))
+  } finally {
+    saving.value = false
+  }
+}
+watch(saveDialog, (open) => {
+  if (!open) refocus()
+})
+watch(
+  () => editor.slug.value,
+  () => {
+    preview.value = null
+    if (panelOpen.value) void loadVersions()
+  }
+)
+
+const target = computed(() => (ready.value ? (previewLayout.value ?? editor.layout.value) : null))
 const shownLayout = useAnimatedLayout(target)
 const editingNode = computed(() => {
   const id = editor.editingId.value
@@ -94,11 +211,11 @@ const editingText = computed(() => {
 useKeyboard(
   editor,
   {
-    saveVersion: () => {}, // branché par la tâche 12
+    saveVersion: askSaveVersion,
     center: () => canvasRef.value?.center(),
     panned: computed(() => canvasRef.value?.panned ?? false),
   },
-  { disabled: computed(() => !!pending.value) }
+  { disabled: computed(() => !!pending.value || !!preview.value || saveDialog.value) }
 )
 
 // --- Focus ------------------------------------------------------------------------
@@ -306,10 +423,6 @@ function exportJson() {
   setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
-function openVersions() {
-  // branché par la tâche 12
-}
-
 const title = computed(() => editor.doc.value?.title ?? '')
 </script>
 
@@ -323,9 +436,9 @@ const title = computed(() => editor.doc.value?.title ?? '')
         tabindex="-1"
         :layout="shownLayout"
         :theme="theme"
-        :selection="editor.selection.value"
+        :selection="preview ? null : editor.selection.value"
         :editing-id="editor.editingId.value"
-        :readonly="editor.saveState.value === 'conflict'"
+        :readonly="editor.saveState.value === 'conflict' || !!preview"
         :drop-target="drop"
         @select="(id: string | null) => id && editor.select(id)"
         @edit="(id: string) => editor.startEdit(id)"
@@ -376,6 +489,11 @@ const title = computed(() => editor.doc.value?.title ?? '')
     </div>
 
     <div class="floating">
+      <div v-if="preview" class="preview-banner" role="status">
+        <span>Version du {{ formatDate(preview.date) }}</span>
+        <button type="button" class="strong" @click="restoreVersion">Restaurer</button>
+        <button type="button" @click="closePreview">Fermer</button>
+      </div>
       <ConflictBanner
         v-if="editor.saveState.value === 'conflict'"
         @reload="editor.resolveConflict('reload')"
@@ -388,6 +506,25 @@ const title = computed(() => editor.doc.value?.title ?? '')
         {{ editor.saveError.value }}
       </div>
     </div>
+
+    <VersionsPanel
+      v-if="panelOpen"
+      :versions="versionList"
+      :enabled="versionsEnabled"
+      :loading="versionsLoading"
+      :error="versionsError"
+      :active="preview?.sha ?? null"
+      @preview="previewVersion"
+      @close="closeVersions"
+    />
+
+    <SaveVersionDialog
+      v-if="saveDialog"
+      :initial="`Mise à jour de ${title}`"
+      :busy="saving"
+      @confirm="saveVersion"
+      @cancel="saveDialog = false"
+    />
 
     <ConfirmDialog
       v-if="pending"
@@ -458,6 +595,38 @@ const title = computed(() => editor.doc.value?.title ?? '')
   border: 1px solid var(--border);
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
   font: 500 13px var(--f-body);
+}
+.preview-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 8px 8px 16px;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--surface) 82%, transparent);
+  backdrop-filter: blur(14px);
+  border: 1px solid color-mix(in srgb, var(--accent) 55%, var(--border));
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
+  font: 500 13px var(--f-body);
+}
+.preview-banner span {
+  margin-right: 6px;
+}
+.preview-banner button {
+  font: 500 12.5px var(--f-body);
+  padding: 6px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+}
+.preview-banner button:hover {
+  background: var(--surface-2);
+}
+.preview-banner button.strong {
+  background: var(--accent);
+  border-color: transparent;
+  color: #fff;
 }
 .toast.soft {
   color: var(--text-muted);
