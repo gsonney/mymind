@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title data-inertia>
+      mymind
+    </title>
+
+    <script>
+      (function () {
+        var t = null
+        try {
+          t = localStorage.getItem('mymind.theme')
+        } catch (e) {}
+        if (t !== 'nuit' && t !== 'jour') {
+          try {
+            t = window.matchMedia('(prefers-color-scheme: light)').matches ? 'jour' : 'nuit'
+          } catch (e) {
+            t = 'nuit'
+          }
+        }
+        document.documentElement.setAttribute('data-theme', t)
+      })()
+    </script>
+
+    @vite(['inertia/app.ts'])
+    @inertiaHead()
+    @stack('dumper')
+  </head>
+
+  <body>
+    @inertia()
+  </body>
+
+</html>

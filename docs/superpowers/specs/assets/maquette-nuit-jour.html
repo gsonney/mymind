@@ -1,0 +1,149 @@
+<title>mymind · Styles de carte</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600&family=Inter:wght@400;500;600&display=swap">
+<style>
+/* Mise en page : intro, une grande planche « Nuit », puis deux planches claires côte à côte (même carte, même dessin, trois fonds) */
+:root{
+  --bg:#eef0f3; --fg:#1b1f27; --muted:#5d6573; --card:#ffffff; --line:#d7dbe2;
+  --f-ui:"Inter",system-ui,sans-serif; --f-head:"Space Grotesk","Inter",sans-serif;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--bg:#12151b;--fg:#e8ebf0;--muted:#9aa3b2;--card:#1b1f27;--line:#2c323d;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#12151b;--fg:#e8ebf0;--muted:#9aa3b2;--card:#1b1f27;--line:#2c323d;color-scheme:dark}
+body{background:var(--bg);color:var(--fg);font-family:var(--f-ui);line-height:1.55;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:40px 64px}
+.wrap{max-width:1180px;margin:0 auto;display:flex;flex-direction:column;gap:32px}
+header{max-width:68ch;display:flex;flex-direction:column;gap:8px}
+.eyebrow{font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+h1{font-family:var(--f-head);font-weight:600;font-size:clamp(28px,4vw,40px);line-height:1.1;margin:0;text-wrap:balance}
+header p{margin:0;color:var(--muted)}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px}
+.grid .wide{grid-column:1/-1}
+@media (max-width:820px){.grid{grid-template-columns:1fr}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden;display:flex;flex-direction:column}
+.stage{aspect-ratio:16/9;max-width:100%;display:block}
+.wide .stage{aspect-ratio:21/9}
+.stage svg{width:100%;height:100%;display:block}
+.meta{padding:18px 20px 20px;display:flex;flex-direction:column;gap:8px;min-width:0}
+.meta h2{font-family:var(--f-head);font-size:20px;font-weight:600;margin:0;display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}
+.meta h2 span{font-size:13px;color:var(--muted);font-weight:500;font-family:var(--f-ui)}
+.meta p{margin:0;color:var(--muted);font-size:14px;max-width:72ch}
+.common{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px 20px;display:flex;flex-direction:column;gap:6px}
+.common h3{margin:0;font-family:var(--f-head);font-size:16px}
+.common ul{margin:0;padding-left:18px;color:var(--muted);font-size:14px;display:grid;gap:2px}
+footer{max-width:68ch;color:var(--muted);font-size:14px}
+footer strong{color:var(--fg)}
+</style>
+
+<div class="wrap">
+  <header>
+    <div class="eyebrow">mymind · brainstorming visuel · étape 2</div>
+    <h1>Le mélange A + B, sur trois fonds</h1>
+    <p>Des boîtes, des branches épaisses au départ qui s'affinent, et un halo coloré. Seul le fond change d'une planche à l'autre.</p>
+  </header>
+
+  <div class="common">
+    <h3>Ce qui est commun aux trois</h3>
+    <ul>
+      <li>Branches effilées : épaisses en partant du centre, fines en arrivant.</li>
+      <li>Tout est en boîte : pastille dégradée au centre, boîtes colorées pour les branches, boîtes discrètes pour les feuilles.</li>
+      <li>Une couleur par grande branche, reprise par tous ses descendants, avec un halo de cette couleur.</li>
+    </ul>
+  </div>
+
+  <section class="grid" id="grid"></section>
+
+  <footer>Tu peux choisir un fond, ou <strong>en garder deux</strong> : l'app suivrait alors le thème clair ou sombre de ton système, avec un bouton pour basculer. Dis-moi aussi si l'épaisseur des branches ou l'intensité du halo te paraît trop forte ou trop faible.</footer>
+</div>
+
+<script>
+const TREE={t:"Projet mymind",c:[
+  {t:"Design",c:[{t:"Thèmes"},{t:"Typographie"},{t:"Animations"}]},
+  {t:"Édition",c:[{t:"Raccourcis clavier"},{t:"Glisser-déposer"}]},
+  {t:"Données",c:[{t:"Un JSON par carte"},{t:"Versions Git"}]},
+  {t:"Idées",c:[{t:"Mode focus"},{t:"Export PNG"},{t:"Icônes"}]}
+]};
+const FONT={root:"600 17px 'Space Grotesk'",br:"600 14px 'Space Grotesk'",lf:"400 12.5px 'Inter'"};
+const ATTR={0:`font-family="Space Grotesk" font-weight="600" font-size="17"`,1:`font-family="Space Grotesk" font-weight="600" font-size="14"`,2:`font-family="Inter" font-weight="400" font-size="12.5"`};
+
+const THEMES=[
+ {id:"nuit",wide:true,name:"Nuit",sub:"néon franc",
+  desc:"Le halo est à son maximum : les branches semblent éclairées de l'intérieur. Les boîtes sont translucides et teintées de la couleur de leur branche.",
+  bg:["#1c2352","#090c1a"], colors:["#7c8cff","#3ee0c5","#ff7fa8","#ffc35c"], glow:[4.5,1],
+  br:c=>({fill:c,fo:.16,stroke:c,so:.9,sw:1.2,text:"#f1f3ff"}),
+  lf:c=>({fill:"#ffffff",fo:.04,stroke:c,so:.4,sw:1,text:"#c9cef0"}), rootText:"#fff"},
+ {id:"jour",name:"Jour",sub:"blanc, halo doux",
+  desc:"Fond blanc pur. Le néon devient un halo pastel autour des branches et des boîtes pleines. Lumineux, net, très lisible en plein jour.",
+  bg:["#ffffff","#ffffff"], colors:["#5b6cff","#12b8a0","#f0507e","#f2a516"], glow:[5,.45],
+  br:c=>({fill:c,fo:1,stroke:c,so:1,sw:0,text:"#ffffff"}),
+  lf:c=>({fill:"#ffffff",fo:1,stroke:c,so:.55,sw:1.2,text:"#262c3d"}), rootText:"#fff"},
+ {id:"brume",name:"Brume",sub:"gris bleuté, entre les deux",
+  desc:"Un fond clair légèrement teinté : le halo ressort mieux que sur le blanc. Boîtes blanches bordées de couleur pour les branches.",
+  bg:["#f3f5fb","#e3e8f3"], colors:["#5b6cff","#0fb39b","#ee4d7c","#ee9f0c"], glow:[5,.6],
+  br:c=>({fill:"#ffffff",fo:1,stroke:c,so:1,sw:2,text:"#1f2536",accent:true}),
+  lf:c=>({fill:"#ffffff",fo:.85,stroke:c,so:.35,sw:1,text:"#3a4256"}), rootText:"#fff"}
+];
+
+const cv=document.createElement("canvas").getContext("2d");
+const W=(t,f)=>{cv.font=f;return cv.measureText(t).width};
+const esc=s=>s.replace(/&/g,"&amp;").replace(/</g,"&lt;");
+const LEAFH=34,G1=64,G2=40;
+
+function layout(){
+  const nodes=[],edges=[];
+  const rw=W(TREE.t,FONT.root)+48, root={t:TREE.t,x:0,y:0,w:rw,h:46,d:0,side:0};nodes.push(root);
+  [[1,TREE.c.slice(0,2),0],[-1,TREE.c.slice(2),2]].forEach(([side,brs,ci])=>{
+    const hs=brs.map(b=>b.c.length*LEAFH+24),tot=hs.reduce((a,b)=>a+b,0);let y=-tot/2;
+    brs.forEach((b,i)=>{
+      const by=y+hs[i]/2;y+=hs[i];
+      const bw=W(b.t,FONT.br)+30,bx=side*(rw/2+G1);
+      const br={t:b.t,x:bx,y:by,w:bw,h:32,d:1,side,ci:ci+i};nodes.push(br);edges.push([root,br]);
+      b.c.forEach((l,j)=>{
+        const lf={t:l.t,x:bx+side*(bw+G2),y:by+(j-(b.c.length-1)/2)*LEAFH,w:W(l.t,FONT.lf)+22,h:26,d:2,side,ci:ci+i};
+        nodes.push(lf);edges.push([br,lf]);
+      });
+    });
+  });
+  return {nodes,edges};
+}
+const left=n=>n.side===0?-n.w/2:(n.side>0?n.x:n.x-n.w);
+const cx=n=>left(n)+n.w/2;
+function taper(a,b,w0,w1){
+  const sx=a.side===0?b.side*(a.w/2-14):a.x+a.side*(a.w-4), ex=b.x+b.side*3, mx=sx+(ex-sx)*.5, h0=w0/2,h1=w1/2;
+  return `M${sx},${a.y-h0} C${mx},${a.y-h0} ${mx},${b.y-h1} ${ex},${b.y-h1} L${ex},${b.y+h1} C${mx},${b.y+h1} ${mx},${a.y+h0} ${sx},${a.y+h0}Z`;
+}
+
+function render(T,L){
+  const id=T.id,[gs,ga]=T.glow;
+  let defs=`<radialGradient id="${id}Bg" cx="50%" cy="45%" r="75%"><stop offset="0" stop-color="${T.bg[0]}"/><stop offset="1" stop-color="${T.bg[1]}"/></radialGradient>
+  <linearGradient id="${id}Root" x1="0" x2="1" y1="0" y2="1"><stop offset="0" stop-color="${T.colors[0]}"/><stop offset="1" stop-color="#b07cff"/></linearGradient>
+  <filter id="${id}Glow" x="-30%" y="-80%" width="160%" height="260%"><feGaussianBlur in="SourceGraphic" stdDeviation="${gs}" result="b"/><feComponentTransfer in="b" result="g"><feFuncA type="linear" slope="${ga*1.6}"/></feComponentTransfer><feMerge><feMergeNode in="g"/><feMergeNode in="SourceGraphic"/></feMerge></filter>`;
+  if(id==="dot"){}
+  let g="";
+  L.edges.forEach(([a,b])=>{const c=T.colors[b.ci];
+    g+=`<path d="${taper(a,b,b.d===1?11:4.2,b.d===1?3.6:1.4)}" fill="${c}" fill-opacity="${b.d===1?1:.8}" filter="url(#${id}Glow)"/>`});
+  L.nodes.forEach(n=>{
+    if(n.d===0){g+=`<rect x="${-n.w/2}" y="${-n.h/2}" width="${n.w}" height="${n.h}" rx="${n.h/2}" fill="url(#${id}Root)" filter="url(#${id}Glow)"/><text x="0" y="6" text-anchor="middle" fill="${T.rootText}" ${ATTR[0]}>${esc(n.t)}</text>`;return}
+    const c=T.colors[n.ci], s=(n.d===1?T.br:T.lf)(c), r=n.d===1?10:8;
+    const glow=n.d===1?` filter="url(#${id}Glow)"`:"";
+    g+=`<rect x="${left(n)}" y="${n.y-n.h/2}" width="${n.w}" height="${n.h}" rx="${r}" fill="${s.fill}" fill-opacity="${s.fo}" stroke="${s.stroke}" stroke-opacity="${s.so}" stroke-width="${s.sw}"${glow}/>`;
+    g+=`<text x="${cx(n)}" y="${n.y+(n.d===1?5:4.3)}" text-anchor="middle" fill="${s.text}" ${ATTR[n.d]}>${esc(n.t)}</text>`;
+  });
+  return {defs,g};
+}
+
+function draw(){
+  const L=layout(),grid=document.getElementById("grid");grid.innerHTML="";
+  let x0=1e9,x1=-1e9;L.nodes.forEach(n=>{x0=Math.min(x0,left(n));x1=Math.max(x1,left(n)+n.w)});
+  THEMES.forEach(T=>{
+    const r=render(T,L), ratio=T.wide?9/21:9/16;
+    const pw=(x1-x0)+(T.wide?220:80), ph=T.wide?Math.max(pw*ratio,330):pw*ratio, pw2=ph/ratio, vx=(x0+x1)/2-pw2/2;
+    const el=document.createElement("article");el.className="card"+(T.wide?" wide":"");
+    el.innerHTML=`<div class="stage"><svg viewBox="${vx} ${-ph/2} ${pw2} ${ph}" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Fond ${T.name}"><defs>${r.defs}</defs><rect x="-3000" y="-3000" width="6000" height="6000" fill="url(#${T.id}Bg)"/>${r.g}</svg></div>
+    <div class="meta"><h2>${T.name} <span>${T.sub}</span></h2><p>${T.desc}</p></div>`;
+    grid.appendChild(el);
+  });
+}
+draw();
+(document.fonts&&document.fonts.ready?document.fonts.ready:Promise.resolve()).then(draw);
+</script>

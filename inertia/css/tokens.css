@@ -1,0 +1,36 @@
+:root {
+  --f-head: 'Space Grotesk', system-ui, sans-serif;
+  --f-body: 'Inter', system-ui, sans-serif;
+}
+
+/* Nuit par défaut (repli si data-theme n'est pas encore posé) */
+:root,
+[data-theme='nuit'] {
+  color-scheme: dark;
+  --bg-app: #090c1a;
+  --surface: #121733;
+  --surface-2: #1a2147;
+  --text: #f1f3ff;
+  --text-muted: #9aa2d0;
+  --border: rgba(255, 255, 255, 0.1);
+  --accent: #7c8cff;
+  --danger: #ff8aa0;
+  --danger-solid: #d93a55;
+  --success: #3ee0c5;
+  --warning: #ffc35c;
+}
+
+[data-theme='jour'] {
+  color-scheme: light;
+  --bg-app: #f3f5fb;
+  --surface: #ffffff;
+  --surface-2: #eef1f9;
+  --text: #262c3d;
+  --text-muted: #6b7390;
+  --border: rgba(38, 44, 61, 0.12);
+  --accent: #5b6cff;
+  --danger: #c8223f;
+  --danger-solid: #c8223f;
+  --success: #0e8f7c;
+  --warning: #a95f00;
+}
