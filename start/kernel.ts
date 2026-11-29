@@ -13,5 +13,7 @@ server.use([
 router.use([() => import('@adonisjs/core/bodyparser_middleware')])
 
 export const middleware = router.named({
+  localHost: () =>
+    import('#middleware/local_api_middleware').then((m) => ({ default: m.LocalHostMiddleware })),
   localApi: () => import('#middleware/local_api_middleware'),
 })

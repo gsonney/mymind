@@ -12,17 +12,27 @@ function listeningPort(): string {
   return String(env.get('PORT'))
 }
 
+/** Vrai si le Host désigne l'application locale (127.0.0.1 ou localhost sur le port d'écoute). */
+export function isLocalHost(host: string | undefined): boolean {
+  const port = listeningPort()
+  const value = (host ?? '').toLowerCase()
+  return value === `127.0.0.1:${port}` || value === `localhost:${port}`
+}
+
+/** Protège les pages : refuse les Host étrangers (DNS rebinding). */
+export class LocalHostMiddleware {
+  async handle({ request, response }: HttpContext, next: NextFn) {
+    if (!isLocalHost(request.header('host'))) return response.forbidden({ error: 'forbidden' })
+    return next()
+  }
+}
+
 /**
- * Protège l'API locale : refuse les Host étrangers (DNS rebinding) et exige du JSON
- * pour toute requête d'écriture avec corps (formulaires inter-sites).
+ * Protège l'API locale : Host local et JSON exigé pour toute requête d'écriture avec corps (formulaires inter-sites).
  */
 export default class LocalApiMiddleware {
   async handle({ request, response }: HttpContext, next: NextFn) {
-    const host = (request.header('host') ?? '').toLowerCase()
-    const port = listeningPort()
-    if (host !== `127.0.0.1:${port}` && host !== `localhost:${port}`) {
-      return response.forbidden({ error: 'forbidden' })
-    }
+    if (!isLocalHost(request.header('host'))) return response.forbidden({ error: 'forbidden' })
     if (WRITE_METHODS.has(request.method())) {
       const length = request.header('content-length')
       const hasBody =

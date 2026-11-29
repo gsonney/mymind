@@ -5,8 +5,8 @@ const PagesController = () => import('#controllers/pages_controller')
 const MapsController = () => import('#controllers/maps_controller')
 const MapVersionsController = () => import('#controllers/map_versions_controller')
 
-router.get('/', [PagesController, 'show']).as('home')
-router.get('/maps/:slug', [PagesController, 'show'])
+router.get('/', [PagesController, 'show']).as('home').use(middleware.localHost())
+router.get('/maps/:slug', [PagesController, 'show']).use(middleware.localHost())
 
 router
   .group(() => {
