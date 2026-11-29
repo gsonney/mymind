@@ -41,6 +41,21 @@ test.group('Pages', (group) => {
     assert.isNull(body.props.initialSlug)
   })
 
+  test('GET / liste les cartes existantes', async ({ assert }) => {
+    const address = server.getNodeServer()!.address() as AddressInfo
+    const created = await fetch(`http://127.0.0.1:${address.port}/api/maps`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ title: 'Voyage' }),
+    })
+    assert.equal(created.status, 201)
+    const { body } = await page('/maps/voyage')
+    assert.equal(body.props.initialSlug, 'voyage')
+    assert.lengthOf(body.props.maps, 1)
+    assert.equal(body.props.maps[0].slug, 'voyage')
+    assert.equal(body.props.maps[0].title, 'Voyage')
+  })
+
   test('GET /maps/inconnue transmet le slug demandé', async ({ assert }) => {
     const { status, body } = await page('/maps/inconnue')
     assert.equal(status, 200)

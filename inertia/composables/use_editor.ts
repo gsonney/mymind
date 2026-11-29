@@ -19,6 +19,9 @@ const RETRY_BASE_MS = 2000
 const RETRY_MAX_MS = 60000
 const KEEPALIVE_MAX_BYTES = 60000
 
+/** Titres donnés à la création : tant qu'ils sont inchangés, le texte de la racine les remplace. */
+const DEFAULT_TITLES = new Set(['Nouvelle carte', 'Ma première carte'])
+
 export class UnsavedChangesError extends Error {
   constructor() {
     super('La carte contient des modifications non enregistrées.')
@@ -251,7 +254,12 @@ export function useEditor(api: MapApi, widthOf: WidthOf, opts: { debounceMs?: nu
     }
     const node = tree.findNode(doc.value.root, id)
     if (!node || node.text === text) return
-    apply(tree.setText(doc.value, id, text))
+    let next = tree.setText(doc.value, id, text)
+    const title = text.trim()
+    if (id === next.root.id && title !== '' && DEFAULT_TITLES.has(next.title)) {
+      next = { ...next, title }
+    }
+    apply(next)
   }
 
   function cancelEdit() {
@@ -312,7 +320,8 @@ export function useEditor(api: MapApi, widthOf: WidthOf, opts: { debounceMs?: nu
   }
 
   function navigate(dir: Dir) {
-    if (doc.value && selection.value) selection.value = tree.navigate(doc.value, selection.value, dir)
+    if (doc.value && selection.value)
+      selection.value = tree.navigate(doc.value, selection.value, dir)
   }
 
   function travel(direction: 'undo' | 'redo') {
@@ -354,8 +363,9 @@ export function useEditor(api: MapApi, widthOf: WidthOf, opts: { debounceMs?: nu
     if (pending && !inflight && state !== 'conflict' && state !== 'error') {
       const job = pending
       const hash = hashes.get(job.slug) ?? null
-      const size = new TextEncoder().encode(JSON.stringify({ doc: job.doc, expectedHash: hash }))
-        .length
+      const size = new TextEncoder().encode(
+        JSON.stringify({ doc: job.doc, expectedHash: hash })
+      ).length
       if (size < KEEPALIVE_MAX_BYTES) {
         void api.save(job.slug, job.doc, hash, { keepalive: true }).catch(() => {})
       }

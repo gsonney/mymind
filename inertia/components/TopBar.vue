@@ -175,14 +175,16 @@ const stateLabel = (s: SaveState) =>
 .topbar {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  height: 48px;
-  padding: 0 10px 0 18px;
-  border-radius: 16px;
+  gap: 14px;
+  height: 42px;
+  width: fit-content;
+  max-width: 100%;
+  padding: 0 6px 0 18px;
+  border-radius: 999px;
   background: color-mix(in srgb, var(--surface) 55%, transparent);
   backdrop-filter: blur(16px) saturate(1.2);
   border: 1px solid var(--border);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.14);
   color: var(--text);
   font-family: var(--f-body);
   pointer-events: auto;
@@ -202,7 +204,7 @@ const stateLabel = (s: SaveState) =>
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  max-width: 44vw;
+  max-width: 30vw;
 }
 .title {
   cursor: text;
@@ -228,18 +230,20 @@ const stateLabel = (s: SaveState) =>
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: #3ee0c5;
+  background: var(--success);
   transition: background 200ms;
 }
 .state.pending .dot,
 .state.saving .dot {
-  background: #ffc35c;
+  background: var(--warning);
 }
 .state.error .dot,
 .state.conflict .dot {
-  background: #ff7fa8;
+  background: var(--danger);
 }
 .tools {
+  padding-left: 8px;
+  border-left: 1px solid var(--border);
   display: flex;
   align-items: center;
   gap: 4px;
@@ -248,10 +252,10 @@ button {
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  height: 34px;
-  padding: 0 11px;
+  height: 30px;
+  padding: 0 10px;
   border: 0;
-  border-radius: 10px;
+  border-radius: 999px;
   background: transparent;
   color: var(--text-muted);
   font: 500 13px var(--f-body);
@@ -261,7 +265,7 @@ button {
     color 120ms;
 }
 button.icon {
-  width: 34px;
+  width: 30px;
   padding: 0;
   justify-content: center;
 }
@@ -283,7 +287,7 @@ button:focus-visible {
 .menu {
   position: absolute;
   right: 0;
-  top: 40px;
+  top: 38px;
   min-width: 190px;
   padding: 6px;
   border-radius: 12px;

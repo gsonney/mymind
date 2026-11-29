@@ -47,13 +47,14 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onDocPointer))
 <template>
   <aside class="sidebar" :class="{ collapsed }" aria-label="Cartes">
     <button
+      v-if="collapsed"
       type="button"
-      class="fold"
-      :aria-label="collapsed ? 'Afficher les cartes' : 'Masquer les cartes'"
-      :title="collapsed ? 'Afficher les cartes' : 'Masquer les cartes'"
+      class="fold solo"
+      aria-label="Afficher les cartes"
+      title="Afficher les cartes"
       @click="emit('toggle')"
     >
-      <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+      <svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true">
         <rect
           x="3.5"
           y="4.5"
@@ -68,59 +69,84 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onDocPointer))
       </svg>
     </button>
 
-    <div v-if="!collapsed" class="panel">
-      <h2>Cartes</h2>
-      <ul>
-        <li v-for="map in maps" :key="map.slug" :class="{ current: map.slug === current }">
-          <input
-            v-if="renaming === map.slug"
-            ref="input"
-            v-model="draft"
-            class="rename"
-            aria-label="Nom de la carte"
-            @keydown.enter.prevent="finishRename(map, true)"
-            @keydown.esc.prevent="finishRename(map, false)"
-            @blur="finishRename(map, true)"
-          />
-          <template v-else>
-            <button type="button" class="item" @click="emit('open', map.slug)">
-              <span class="bullet" />
-              <span class="name">{{ map.title }}</span>
-            </button>
-            <button
-              type="button"
-              class="more"
-              :aria-label="`Actions pour ${map.title}`"
-              aria-haspopup="menu"
-              @click.stop="menuFor = menuFor === map.slug ? null : map.slug"
-            >
-              <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
-                <circle cx="5.5" cy="12" r="1.5" fill="currentColor" />
-                <circle cx="12" cy="12" r="1.5" fill="currentColor" />
-                <circle cx="18.5" cy="12" r="1.5" fill="currentColor" />
-              </svg>
-            </button>
-            <div v-if="menuFor === map.slug" class="row-menu" role="menu">
-              <button type="button" role="menuitem" @click="startRename(map)">Renommer</button>
-              <button type="button" role="menuitem" @click="pick('duplicate', map.slug)">
-                Dupliquer
+    <Transition name="slide">
+      <div v-if="!collapsed" class="panel">
+        <div class="head">
+          <h2>Cartes</h2>
+          <button
+            type="button"
+            class="fold"
+            aria-label="Masquer les cartes"
+            title="Masquer les cartes"
+            @click="emit('toggle')"
+          >
+            <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+              <rect
+                x="3.5"
+                y="4.5"
+                width="17"
+                height="15"
+                rx="3"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.8"
+              />
+              <path d="M9.5 4.5v15" stroke="currentColor" stroke-width="1.8" />
+            </svg>
+          </button>
+        </div>
+        <ul>
+          <li v-for="map in maps" :key="map.slug" :class="{ current: map.slug === current }">
+            <input
+              v-if="renaming === map.slug"
+              ref="input"
+              v-model="draft"
+              class="rename"
+              aria-label="Nom de la carte"
+              @keydown.enter.prevent="finishRename(map, true)"
+              @keydown.esc.prevent="finishRename(map, false)"
+              @blur="finishRename(map, true)"
+            />
+            <template v-else>
+              <button type="button" class="item" @click="emit('open', map.slug)">
+                <span class="bullet" />
+                <span class="name">{{ map.title }}</span>
               </button>
               <button
                 type="button"
-                role="menuitem"
-                class="danger"
-                @click="pick('remove', map.slug)"
+                class="more"
+                :aria-label="`Actions pour ${map.title}`"
+                aria-haspopup="menu"
+                @click.stop="menuFor = menuFor === map.slug ? null : map.slug"
               >
-                Supprimer
+                <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+                  <circle cx="5.5" cy="12" r="1.5" fill="currentColor" />
+                  <circle cx="12" cy="12" r="1.5" fill="currentColor" />
+                  <circle cx="18.5" cy="12" r="1.5" fill="currentColor" />
+                </svg>
               </button>
-            </div>
-          </template>
-        </li>
-      </ul>
-      <button type="button" class="new" @click="emit('create')">
-        <span aria-hidden="true">+</span> Nouvelle carte
-      </button>
-    </div>
+              <div v-if="menuFor === map.slug" class="row-menu" role="menu">
+                <button type="button" role="menuitem" @click="startRename(map)">Renommer</button>
+                <button type="button" role="menuitem" @click="pick('duplicate', map.slug)">
+                  Dupliquer
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  class="danger"
+                  @click="pick('remove', map.slug)"
+                >
+                  Supprimer
+                </button>
+              </div>
+            </template>
+          </li>
+        </ul>
+        <button type="button" class="new" @click="emit('create')">
+          <span aria-hidden="true">+</span> Nouvelle carte
+        </button>
+      </div>
+    </Transition>
   </aside>
 </template>
 
@@ -139,15 +165,13 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onDocPointer))
   pointer-events: auto;
 }
 .fold {
-  align-self: flex-start;
   display: grid;
   place-items: center;
-  width: 48px;
-  height: 48px;
-  border-radius: 16px;
-  border: 1px solid var(--border);
-  background: color-mix(in srgb, var(--surface) 55%, transparent);
-  backdrop-filter: blur(16px) saturate(1.2);
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  border: 0;
+  background: transparent;
   color: var(--text-muted);
   cursor: pointer;
   transition:
@@ -156,7 +180,22 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onDocPointer))
 }
 .fold:hover {
   color: var(--text);
-  background: color-mix(in srgb, var(--surface-2) 70%, transparent);
+  background: var(--surface-2);
+}
+.fold.solo {
+  width: 40px;
+  height: 40px;
+  border-radius: 14px;
+  border: 1px solid var(--border);
+  background: color-mix(in srgb, var(--surface) 55%, transparent);
+  backdrop-filter: blur(16px) saturate(1.2);
+}
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: -6px 0 6px 0;
+  padding-left: 10px;
 }
 .panel {
   width: 230px;
@@ -169,10 +208,9 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onDocPointer))
   background: color-mix(in srgb, var(--surface) 55%, transparent);
   backdrop-filter: blur(16px) saturate(1.2);
   border: 1px solid var(--border);
-  animation: slide 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 h2 {
-  margin: 0 0 8px 10px;
+  margin: 0;
   font: 600 11px var(--f-head);
   letter-spacing: 0.1em;
   text-transform: uppercase;
@@ -284,7 +322,7 @@ li:hover .more,
   background: var(--surface-2);
 }
 .row-menu .danger {
-  color: #ff7fa8;
+  color: var(--danger);
 }
 .rename {
   flex: 1;
@@ -321,10 +359,13 @@ button:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
 }
-@keyframes slide {
-  from {
-    opacity: 0;
-    transform: translateX(-8px);
-  }
+.slide-enter-active {
+  transition:
+    opacity 180ms,
+    transform 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.slide-enter-from {
+  opacity: 0;
+  transform: translateX(-8px);
 }
 </style>

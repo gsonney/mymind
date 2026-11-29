@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { Head } from '@inertiajs/vue3'
-import { serializeMapDocument, type MapSummary } from '#shared/map_document'
+import { serializeMapDocument } from '#shared/map_document'
+import type { MapSummary } from '#shared/map_document'
 import ConfirmDialog from '~/components/ConfirmDialog.vue'
 import ConflictBanner from '~/components/ConflictBanner.vue'
 import MapCanvas from '~/components/map/MapCanvas.vue'
@@ -14,10 +15,13 @@ import { ApiError, createMapApi } from '~/lib/api'
 import { dropTarget, type DropTarget } from '~/lib/drop_target'
 import { useAnimatedLayout } from '~/lib/animate_layout'
 import { canvasWidthOf } from '~/lib/text_measure'
+import { focusCanvas, shouldRefocusCanvas } from '~/lib/focus'
 import { useTheme } from '~/lib/theme'
 import { findNode } from '~/lib/tree'
 
-const props = defineProps<{ maps: MapSummary[]; initialSlug: string | null }>()
+// Types en ligne : un import `#shared` ferait inférer `never` à vue-tsc pour les props de page.
+type MapRow = { slug: string; title: string; updatedAt: string }
+const props = defineProps<{ maps: MapRow[]; initialSlug: string | null }>()
 
 const api = createMapApi()
 const { theme, toggle: toggleTheme } = useTheme()
@@ -49,7 +53,7 @@ function readCollapsed(): boolean {
     return false
   }
 }
-const collapsed = ref(false)
+const collapsed = ref(readCollapsed())
 function toggleSidebar() {
   collapsed.value = !collapsed.value
   try {
@@ -97,12 +101,25 @@ useKeyboard(
   { disabled: computed(() => !!pending.value) }
 )
 
+// --- Focus ------------------------------------------------------------------------
+
+function refocus() {
+  setTimeout(() => focusCanvas(), 0)
+}
+function onChromeClick(event: MouseEvent) {
+  if (shouldRefocusCanvas(event)) refocus()
+}
+watch(pending, (value) => {
+  if (!value) refocus()
+})
+
 // --- Ouverture de cartes ------------------------------------------------------
 
 async function openSlug(slug: string, discard = false): Promise<boolean> {
   if (slug === editor.slug.value && !discard) return true
   try {
     await editor.open(slug, discard ? { discard: true } : {})
+    refocus()
     return true
   } catch (error) {
     if (error instanceof UnsavedChangesError) {
@@ -114,7 +131,7 @@ async function openSlug(slug: string, discard = false): Promise<boolean> {
       }
       return false
     }
-    if (error instanceof ApiError && error.status === 404) {
+    if (error instanceof ApiError && (error.status === 404 || error.status === 400)) {
       say('Carte introuvable')
       await refreshMaps()
       return false
@@ -156,12 +173,12 @@ async function renameMap(slug: string, title: string) {
 }
 
 async function askRemove(slug: string) {
-  let tracked = true
+  let tracked = false // sans réponse, on avertit d'une perte définitive
   try {
     const info = await api.versions(slug)
     tracked = info.tracked
   } catch {
-    // on garde l'avertissement le plus prudent
+    // l'avertissement de perte définitive reste affiché
   }
   const name = maps.value.find((m) => m.slug === slug)?.title ?? slug
   pending.value = {
@@ -213,7 +230,6 @@ async function loadFonts() {
 }
 
 onMounted(async () => {
-  collapsed.value = readCollapsed()
   await loadFonts()
   ready.value = true
   let opened = false
@@ -299,10 +315,12 @@ const title = computed(() => editor.doc.value?.title ?? '')
 
 <template>
   <Head :title="title" />
-  <div class="app" :data-theme="theme">
+  <div class="app" :data-theme="theme" @click.capture="onChromeClick">
     <div class="stage">
       <MapCanvas
         ref="canvasRef"
+        class="focusable"
+        tabindex="-1"
         :layout="shownLayout"
         :theme="theme"
         :selection="editor.selection.value"
@@ -395,6 +413,9 @@ const title = computed(() => editor.doc.value?.title ?? '')
   position: absolute;
   inset: 0;
 }
+.focusable:focus {
+  outline: none;
+}
 .chrome {
   position: absolute;
   inset: 14px;
@@ -404,8 +425,19 @@ const title = computed(() => editor.doc.value?.title ?? '')
   pointer-events: none;
 }
 .top {
-  flex: 1;
-  min-width: 0;
+  position: absolute;
+  left: 50%;
+  top: 0;
+  transform: translateX(-50%);
+  max-width: calc(100% - 560px);
+  pointer-events: none;
+}
+@media (max-width: 900px) {
+  .top {
+    left: 56px;
+    transform: none;
+    max-width: calc(100% - 56px);
+  }
 }
 .floating {
   position: absolute;

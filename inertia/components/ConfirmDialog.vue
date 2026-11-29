@@ -101,7 +101,7 @@ button.primary {
   color: #fff;
 }
 button.primary.danger {
-  background: #e5484d;
+  background: var(--danger-solid);
 }
 button.primary:hover {
   filter: brightness(1.08);

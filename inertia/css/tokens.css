@@ -14,6 +14,10 @@
   --text-muted: #9aa2d0;
   --border: rgba(255, 255, 255, 0.1);
   --accent: #7c8cff;
+  --danger: #ff8aa0;
+  --danger-solid: #d93a55;
+  --success: #3ee0c5;
+  --warning: #ffc35c;
 }
 
 [data-theme='jour'] {
@@ -25,4 +29,8 @@
   --text-muted: #6b7390;
   --border: rgba(38, 44, 61, 0.12);
   --accent: #5b6cff;
+  --danger: #c8223f;
+  --danger-solid: #c8223f;
+  --success: #0e8f7c;
+  --warning: #a95f00;
 }
