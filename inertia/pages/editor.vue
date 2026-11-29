@@ -20,6 +20,7 @@ import { canvasWidthOf } from '~/lib/text_measure'
 import { focusCanvas, shouldRefocusCanvas } from '~/lib/focus'
 import { useTheme } from '~/lib/theme'
 import { findNode } from '~/lib/tree'
+import { formatDate } from '~/lib/format_date'
 import { layoutMap } from '~/lib/layout'
 
 // Types en ligne : un import `#shared` ferait inférer `never` à vue-tsc pour les props de page.
@@ -93,6 +94,8 @@ const preview = ref<{ sha: string; date: string; doc: MapDocument } | null>(null
 const previewLayout = computed(() => (preview.value ? layoutMap(preview.value.doc, widthOf) : null))
 const saveDialog = ref(false)
 const saving = ref(false)
+const saveError = ref<string | null>(null)
+const NOT_SAVED = 'Impossible d’enregistrer une version : la carte n’est pas enregistrée.'
 const NO_REPO = 'Les versions sont désactivées : le dossier des cartes n’est pas dans un dépôt Git.'
 
 function apiMessage(error: unknown, fallback: string): string {
@@ -104,20 +107,27 @@ function apiMessage(error: unknown, fallback: string): string {
   return fallback
 }
 
+let versionsRequest = 0
 async function loadVersions() {
   const slug = editor.slug.value
-  if (!slug) return
-  versionsLoading.value = true
+  const request = ++versionsRequest
+  versionList.value = []
   versionsError.value = null
+  if (!slug) {
+    versionsLoading.value = false
+    return
+  }
+  versionsLoading.value = true
   try {
     const info = await api.versions(slug)
-    if (slug !== editor.slug.value) return
+    if (request !== versionsRequest) return
     versionsEnabled.value = info.enabled
     versionList.value = info.versions
   } catch (error) {
+    if (request !== versionsRequest) return
     versionsError.value = apiMessage(error, 'Les versions n’ont pas pu être chargées.')
   } finally {
-    versionsLoading.value = false
+    if (request === versionsRequest) versionsLoading.value = false
   }
 }
 
@@ -151,25 +161,36 @@ async function previewVersion(sha: string) {
 function restoreVersion() {
   const current = preview.value
   if (!current) return
+  if (editor.saveState.value === 'conflict') {
+    say(NOT_SAVED)
+    return
+  }
   editor.restore(current.doc)
   preview.value = null
   say('Version restaurée — Ctrl+Z pour annuler')
   refocus()
 }
-function formatDate(date: string): string {
-  return new Date(date).toLocaleString('fr-FR', { dateStyle: 'long', timeStyle: 'short' })
-}
 
 function askSaveVersion() {
   if (!editor.doc.value || preview.value || saveDialog.value) return
+  if (editor.saveState.value === 'conflict') {
+    say(NOT_SAVED)
+    return
+  }
+  saveError.value = null
   saveDialog.value = true
 }
 async function saveVersion(message: string) {
   const slug = editor.slug.value
   if (!slug || saving.value) return
   saving.value = true
+  saveError.value = null
   try {
     await editor.flush()
+    if (editor.saveState.value !== 'saved') {
+      saveError.value = NOT_SAVED
+      return
+    }
     const result = await api.commitVersion(slug, message)
     saveDialog.value = false
     say(
@@ -179,12 +200,20 @@ async function saveVersion(message: string) {
     )
     if (panelOpen.value) void loadVersions()
   } catch (error) {
-    saveDialog.value = false
-    say(apiMessage(error, 'La version n’a pas pu être enregistrée.'))
+    saveError.value = apiMessage(error, 'La version n’a pas pu être enregistrée.')
   } finally {
     saving.value = false
   }
 }
+// Ctrl/Cmd+S ne doit jamais ouvrir « Enregistrer la page » du navigateur.
+function onSaveShortcut(e: KeyboardEvent) {
+  if (!(e.ctrlKey || e.metaKey) || e.altKey || e.key.toLowerCase() !== 's') return
+  e.preventDefault()
+  if (e.repeat || pending.value || editor.editingId.value) return
+  askSaveVersion()
+}
+onMounted(() => window.addEventListener('keydown', onSaveShortcut, true))
+onBeforeUnmount(() => window.removeEventListener('keydown', onSaveShortcut, true))
 watch(saveDialog, (open) => {
   if (!open) refocus()
 })
@@ -211,7 +240,7 @@ const editingText = computed(() => {
 useKeyboard(
   editor,
   {
-    saveVersion: askSaveVersion,
+    saveVersion: () => {}, // Ctrl/Cmd+S est géré par onSaveShortcut
     center: () => canvasRef.value?.center(),
     panned: computed(() => canvasRef.value?.panned ?? false),
   },
@@ -522,6 +551,7 @@ const title = computed(() => editor.doc.value?.title ?? '')
       v-if="saveDialog"
       :initial="`Mise à jour de ${title}`"
       :busy="saving"
+      :error="saveError"
       @confirm="saveVersion"
       @cancel="saveDialog = false"
     />

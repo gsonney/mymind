@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted } from 'vue'
+import { formatDate } from '~/lib/format_date'
 import type { MapVersion } from '#shared/map_document'
 
 defineProps<{
@@ -28,10 +29,6 @@ function relative(date: string): string {
   }
   return 'à l’instant'
 }
-function absolute(date: string): string {
-  return new Date(date).toLocaleString('fr-FR', { dateStyle: 'long', timeStyle: 'short' })
-}
-
 function onKey(e: KeyboardEvent) {
   if (e.key === 'Escape') {
     e.preventDefault()
@@ -63,7 +60,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
             type="button"
             class="item"
             :class="{ active: v.sha === active }"
-            :title="absolute(v.date)"
+            :title="formatDate(v.date)"
             @click="emit('preview', v.sha)"
           >
             <span class="when">{{ relative(v.date) }}</span>

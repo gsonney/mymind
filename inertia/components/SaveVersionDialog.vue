@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 
-const props = defineProps<{ initial: string; busy?: boolean }>()
+const props = defineProps<{ initial: string; busy?: boolean; error?: string | null }>()
 const emit = defineEmits<{ (e: 'confirm', message: string): void; (e: 'cancel'): void }>()
 
 const message = ref(props.initial)
@@ -14,16 +14,17 @@ function submit() {
 function onKey(e: KeyboardEvent) {
   if (e.key === 'Escape') {
     e.preventDefault()
+    e.stopPropagation() // le tiroir dessous ne doit pas se fermer
     emit('cancel')
   }
 }
 onMounted(async () => {
-  window.addEventListener('keydown', onKey)
+  window.addEventListener('keydown', onKey, true)
   await nextTick()
   input.value?.focus()
   input.value?.select()
 })
-onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
+onBeforeUnmount(() => window.removeEventListener('keydown', onKey, true))
 </script>
 
 <template>
@@ -45,6 +46,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
         spellcheck="false"
         placeholder="Décris ce qui a changé"
       />
+      <p v-if="error" class="error" role="alert">{{ error }}</p>
       <div class="actions">
         <button type="button" class="ghost" @click="emit('cancel')">Annuler</button>
         <button type="submit" class="primary" :disabled="busy || !message.trim()">
@@ -97,6 +99,11 @@ input {
 input:focus {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
+}
+.error {
+  margin: -6px 0 14px;
+  font-size: 12.5px;
+  color: var(--danger);
 }
 .actions {
   display: flex;
