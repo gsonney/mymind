@@ -54,11 +54,16 @@ function withRoot(doc: MapDocument, root: MapNode): MapDocument {
 
 function unfolded(node: MapNode): MapNode {
   if (!node.collapsed) return node
-  const { collapsed: _collapsed, ...rest } = node
+  const { collapsed: omittedCollapsed, ...rest } = node
   return rest
 }
 
-function insertChild(doc: MapDocument, parentId: string, child: MapNode, index?: number): MapDocument {
+function insertChild(
+  doc: MapDocument,
+  parentId: string,
+  child: MapNode,
+  index?: number
+): MapDocument {
   return withRoot(
     doc,
     updateNode(doc.root, parentId, (parent) => {
@@ -98,20 +103,20 @@ export function addSibling(
 }
 
 export function setText(doc: MapDocument, id: string, text: string): MapDocument {
-  return withRoot(doc, updateNode(doc.root, id, (node) => ({ ...node, text })))
+  return withRoot(
+    doc,
+    updateNode(doc.root, id, (node) => ({ ...node, text }))
+  )
 }
 
-export function removeNode(
-  doc: MapDocument,
-  id: string
-): { doc: MapDocument; selection: string } {
+export function removeNode(doc: MapDocument, id: string): { doc: MapDocument; selection: string } {
   const parent = findParent(doc.root, id)
   if (!parent) return { doc, selection: id === doc.root.id ? id : doc.root.id }
-  const index = parent.children.findIndex((c) => c.id === id)
   const isRootLevel = parent.id === doc.root.id
   const next = neighborIndex(parent, isRootLevel, id, 1)
   const prev = neighborIndex(parent, isRootLevel, id, -1)
-  const selection = (next >= 0 ? parent.children[next] : prev >= 0 ? parent.children[prev] : parent).id
+  const selection = (next >= 0 ? parent.children[next] : prev >= 0 ? parent.children[prev] : parent)
+    .id
   const root = updateNode(doc.root, parent.id, (p) => ({
     ...p,
     children: p.children.filter((c) => c.id !== id),
@@ -159,7 +164,7 @@ export function moveNode(doc: MapDocument, id: string, target: MoveTarget): MapD
   const node = findNode(doc.root, id)
   if (!node || !findNode(doc.root, target.parentId)) return doc
 
-  const { side: _side, ...bare } = node
+  const { side: omittedSide, ...bare } = node
   const moved: MapNode =
     target.parentId === doc.root.id ? { ...bare, side: target.side ?? node.side ?? 'right' } : bare
 

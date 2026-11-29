@@ -76,8 +76,10 @@ export function createMapApi(base = '/api/maps'): MapApi {
     },
     duplicate: (slug) => request(`/${seg(slug)}/duplicate`, 'POST'),
     versions: (slug) => request(`/${seg(slug)}/versions`),
-    version: async (slug, sha) =>
-      (await request<{ doc: MapDocument }>(`/${seg(slug)}/versions/${seg(sha)}`)).doc,
+    version: async (slug, sha) => {
+      const { doc } = await request<{ doc: MapDocument }>(`/${seg(slug)}/versions/${seg(sha)}`)
+      return doc
+    },
     commitVersion: (slug, message) => request(`/${seg(slug)}/versions`, 'POST', { message }),
   }
 }

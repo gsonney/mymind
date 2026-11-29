@@ -49,7 +49,11 @@ function createMetrics(widthOf: WidthOf) {
       const kids = visibleChildren(node)
       const own = Math.max(SPACING.leafStep, measure(node, depth).h + 8)
       s = kids.length
-        ? Math.max(kids.reduce((t, c) => t + slotOf(c, depth + 1), 0) + (depth >= 1 ? SPACING.groupGap : 0), own)
+        ? Math.max(
+            kids.reduce((t, c) => t + slotOf(c, depth + 1), 0) +
+              (depth >= 1 ? SPACING.groupGap : 0),
+            own
+          )
         : own
       slots.set(node.id, s)
     }
@@ -58,7 +62,10 @@ function createMetrics(widthOf: WidthOf) {
   return { measure, slotOf }
 }
 
-function sideTotals(doc: MapDocument, slotOf: (n: MapNode, d: number) => number): Record<Side, number> {
+function sideTotals(
+  doc: MapDocument,
+  slotOf: (n: MapNode, d: number) => number
+): Record<Side, number> {
   const totals: Record<Side, number> = { left: 0, right: 0 }
   for (const c of visibleChildren(doc.root)) totals[sideOf(c)] += slotOf(c, 1)
   return totals
@@ -71,21 +78,43 @@ export function layoutMap(doc: MapDocument, widthOf: WidthOf): LayoutResult {
 
   const rootM = measure(doc.root, 0)
   const root: LaidNode = {
-    id: doc.root.id, parentId: null, depth: 0, side: null, branch: -1,
-    x: -rootM.w / 2, y: 0, w: rootM.w, h: rootM.h, lines: rootM.lines,
+    id: doc.root.id,
+    parentId: null,
+    depth: 0,
+    side: null,
+    branch: -1,
+    x: -rootM.w / 2,
+    y: 0,
+    w: rootM.w,
+    h: rootM.h,
+    lines: rootM.lines,
     hiddenCount: doc.root.collapsed ? countDesc(doc.root) : 0,
   }
   nodes.set(root.id, root)
   order.push(root.id)
 
-  const place = (node: MapNode, parent: LaidNode, depth: number, side: Side, branch: number, slotTop: number) => {
+  const place = (
+    node: MapNode,
+    parent: LaidNode,
+    depth: number,
+    side: Side,
+    branch: number,
+    slotTop: number
+  ) => {
     const slot = slotOf(node, depth)
     const m = measure(node, depth)
     const gap = parent.depth === 0 ? SPACING.rootGap : SPACING.levelGap
     const laid: LaidNode = {
-      id: node.id, parentId: parent.id, depth, side, branch,
+      id: node.id,
+      parentId: parent.id,
+      depth,
+      side,
+      branch,
       x: side === 'right' ? parent.x + parent.w + gap : parent.x - gap - m.w,
-      y: slotTop + slot / 2, w: m.w, h: m.h, lines: m.lines,
+      y: slotTop + slot / 2,
+      w: m.w,
+      h: m.h,
+      lines: m.lines,
       hiddenCount: node.collapsed ? countDesc(node) : 0,
     }
     nodes.set(laid.id, laid)
@@ -108,7 +137,10 @@ export function layoutMap(doc: MapDocument, widthOf: WidthOf): LayoutResult {
     offsets[side] += slotOf(c, 1)
   })
 
-  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity
+  let x0 = Infinity
+  let y0 = Infinity
+  let x1 = -Infinity
+  let y1 = -Infinity
   for (const v of nodes.values()) {
     x0 = Math.min(x0, v.x)
     x1 = Math.max(x1, v.x + v.w)

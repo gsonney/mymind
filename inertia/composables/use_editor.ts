@@ -67,6 +67,12 @@ export function useEditor(api: MapApi, widthOf: WidthOf, opts: { debounceMs?: nu
   let timer: ReturnType<typeof setTimeout> | null = null
   let failures = 0
 
+  // Relit l'état à chaque appel : évite le rétrécissement de type de TypeScript
+  // après les affectations synchrones, alors que l'état change pendant les await.
+  function currentState(): SaveState {
+    return saveState.value
+  }
+
   function history(): History | null {
     return slug.value ? (histories.get(slug.value) ?? null) : null
   }
@@ -131,7 +137,7 @@ export function useEditor(api: MapApi, widthOf: WidthOf, opts: { debounceMs?: nu
     })()
     await inflight
     inflight = null
-    if (pending && saveState.value === 'pending') await run()
+    if (pending && currentState() === 'pending') await run()
   }
 
   async function flush(): Promise<void> {
@@ -140,7 +146,7 @@ export function useEditor(api: MapApi, widthOf: WidthOf, opts: { debounceMs?: nu
       if (saveState.value === 'conflict') return
       if (inflight) await inflight
       else await run()
-      if (saveState.value === 'error' || saveState.value === 'conflict') return
+      if (currentState() === 'error' || currentState() === 'conflict') return
     }
   }
 

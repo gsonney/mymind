@@ -74,10 +74,14 @@ test.group('API /api/maps/:slug/versions', (group) => {
     assert.equal(shown.status, 200)
     assert.equal(shown.body.doc.title, created.body.doc.title)
 
-    assert.equal((await call('GET', '/api/maps/voyage/versions/zzzz')).status, 400)
-    assert.equal((await call('GET', '/api/maps/voyage/versions/abcdef0')).status, 404)
-    assert.equal((await call('POST', '/api/maps/voyage/versions', { message: ' ' })).status, 400)
-    assert.equal((await call('POST', '/api/maps/inconnue/versions', { message: 'm' })).status, 404)
+    const badSha = await call('GET', '/api/maps/voyage/versions/zzzz')
+    assert.equal(badSha.status, 400)
+    const unknownSha = await call('GET', '/api/maps/voyage/versions/abcdef0')
+    assert.equal(unknownSha.status, 404)
+    const blankMessage = await call('POST', '/api/maps/voyage/versions', { message: ' ' })
+    assert.equal(blankMessage.status, 400)
+    const unknownMap = await call('POST', '/api/maps/inconnue/versions', { message: 'm' })
+    assert.equal(unknownMap.status, 404)
   })
 
   test('sans dépôt', async ({ assert }) => {

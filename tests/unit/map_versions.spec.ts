@@ -59,8 +59,10 @@ test.group('MapVersions', () => {
     )
     assert.match(list[0].date, /^\d{4}-\d{2}-\d{2}T/)
     const sha = (first as { sha: string }).sha
-    assert.equal((await versions.show('carte', sha)).title, 'Un')
-    assert.equal((await versions.show('carte', sha.slice(0, 7))).title, 'Un')
+    const full = await versions.show('carte', sha)
+    assert.equal(full.title, 'Un')
+    const short = await versions.show('carte', sha.slice(0, 7))
+    assert.equal(short.title, 'Un')
   })
 
   test('le commit n’inclut pas les autres fichiers indexés', async ({ assert, cleanup }) => {
@@ -107,11 +109,13 @@ test.group('MapVersions', () => {
     assert.deepEqual(await versions.commit('carte', 'Rien'), { status: 'unchanged' })
     await writeMap(dir, 'Deux')
     await versions.commit('carte', 'Seconde')
+    const listed = await versions.list('carte')
     assert.deepEqual(
-      (await versions.list('carte')).map((v) => v.message),
+      listed.map((v) => v.message),
       ['Seconde', 'Première']
     )
-    assert.equal((await versions.show('carte', (first as { sha: string }).sha)).title, 'Un')
+    const firstShown = await versions.show('carte', (first as { sha: string }).sha)
+    assert.equal(firstShown.title, 'Un')
     const { stdout: files } = await run('git', ['show', '--name-only', '--format=', 'HEAD~1'], {
       cwd: root,
     })
@@ -137,8 +141,10 @@ test.group('MapVersions', () => {
     const dir = await tempDir(cleanup, true)
     await writeMap(dir, 'Un')
     const versions = new MapVersions(dir)
-    assert.equal((await versions.commit('carte', '--amend ok')).status, 'committed')
-    assert.equal((await versions.list('carte'))[0].message, '--amend ok')
+    const committed = await versions.commit('carte', '--amend ok')
+    assert.equal(committed.status, 'committed')
+    const listed = await versions.list('carte')
+    assert.equal(listed[0].message, '--amend ok')
   })
 
   test('échec de git commit (hook) : GitCommandError', async ({ assert, cleanup }) => {
@@ -172,7 +178,8 @@ test.group('MapVersions', () => {
     const versions = new MapVersions(dir)
     assert.deepEqual(await versions.list('carte'), [])
     await writeMap(dir, 'Un')
-    assert.equal((await versions.commit('carte', 'Première')).status, 'committed')
+    const firstCommit = await versions.commit('carte', 'Première')
+    assert.equal(firstCommit.status, 'committed')
     assert.deepEqual(await versions.commit('carte', 'Rien'), { status: 'unchanged' })
     await run('git', ['rm', '--cached', '-q', 'carte.json'], { cwd: dir })
     assert.deepEqual(await versions.commit('carte', 'Rien'), { status: 'unchanged' })

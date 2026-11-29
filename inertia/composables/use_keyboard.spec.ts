@@ -1,9 +1,17 @@
 import { describe, expect, it } from 'vitest'
-import { createApp, defineComponent, h, ref } from 'vue'
+import { createApp, defineComponent, h, ref, type Ref } from 'vue'
 import { editorFocused, keyToCommand, shouldHandle, typedSeed, useKeyboard } from './use_keyboard'
 
-const k = (key: string, mods: Partial<{ ctrlKey: boolean; metaKey: boolean; shiftKey: boolean; altKey: boolean; code: string }> = {}) =>
-  keyToCommand({ key, ctrlKey: false, metaKey: false, shiftKey: false, altKey: false, ...mods })
+const k = (
+  key: string,
+  mods: Partial<{
+    ctrlKey: boolean
+    metaKey: boolean
+    shiftKey: boolean
+    altKey: boolean
+    code: string
+  }> = {}
+) => keyToCommand({ key, ctrlKey: false, metaKey: false, shiftKey: false, altKey: false, ...mods })
 
 describe('keyToCommand', () => {
   it('Tab crée un enfant, Entrée un frère, F2 édite', () => {
@@ -67,11 +75,16 @@ describe('shouldHandle', () => {
     const el = (id: string) => document.getElementById(id)
     expect(shouldHandle(document.body)).toBe(true)
     expect(shouldHandle(el('s'))).toBe(true)
-    for (const id of ['zb', 'b', 'a', 'sm', 'd', 'm', 'i', 'other']) expect(shouldHandle(el(id))).toBe(false)
+    for (const id of ['zb', 'b', 'a', 'sm', 'd', 'm', 'i', 'other'])
+      expect(shouldHandle(el(id))).toBe(false)
   })
 })
 
-function mount(editorOver: Record<string, unknown> = {}, opts?: { disabled?: ReturnType<typeof ref<boolean>> }, panned = { value: false }) {
+function mount(
+  editorOver: Record<string, unknown> = {},
+  opts?: { disabled?: Ref<boolean> },
+  panned = { value: false }
+) {
   const calls: string[] = []
   const editor: any = {
     doc: ref({}),
@@ -87,7 +100,14 @@ function mount(editorOver: Record<string, unknown> = {}, opts?: { disabled?: Ret
     },
     ...editorOver,
   }
-  const app = createApp(defineComponent({ setup: () => (useKeyboard(editor, { saveVersion() {}, center() {}, panned }, opts), () => h('div')) }))
+  const app = createApp(
+    defineComponent({
+      setup: () => (
+        useKeyboard(editor, { saveVersion() {}, center() {}, panned }, opts),
+        () => h('div')
+      ),
+    })
+  )
   app.mount(document.createElement('div'))
   return { calls, editor, app }
 }
@@ -112,21 +132,21 @@ describe('useKeyboard', () => {
     expect(calls).toEqual(['toggle'])
     app.unmount()
   })
-  it('Suppr en répétition ne supprime qu\'une fois', () => {
+  it("Suppr en répétition ne supprime qu'une fois", () => {
     const { calls, app } = mount()
     fire('keydown', { key: 'Delete' })
     fire('keydown', { key: 'Delete', repeat: true })
     expect(calls).toEqual(['remove'])
     app.unmount()
   })
-  it('désactivé : pas d\'édition, mais pas d\'erreur', () => {
+  it("désactivé : pas d'édition, mais pas d'erreur", () => {
     const { calls, app } = mount({}, { disabled: ref(true) })
     fire('keydown', { key: 'a' })
     fire('keydown', { key: 'Delete' })
     expect(calls).toEqual([])
     app.unmount()
   })
-  it('touche morte : ouvre l\'éditeur en remplacement, sans graine', () => {
+  it("touche morte : ouvre l'éditeur en remplacement, sans graine", () => {
     typedSeed.value = 'x'
     const { calls, app } = mount()
     const ev = fire('keydown', { key: 'Dead' })
@@ -135,7 +155,7 @@ describe('useKeyboard', () => {
     expect(ev.defaultPrevented).toBe(false)
     app.unmount()
   })
-  it('frappes avant le focus de l\'éditeur : mises en tampon', () => {
+  it("frappes avant le focus de l'éditeur : mises en tampon", () => {
     editorFocused.value = false
     const { calls, app } = mount()
     fire('keydown', { key: 'a' })
@@ -154,7 +174,7 @@ describe('useKeyboard', () => {
     expect(ev.defaultPrevented).toBe(false)
     app.unmount()
   })
-  it('touche morte avec keyCode 229 (Chrome) : ouvre l\'éditeur', () => {
+  it("touche morte avec keyCode 229 (Chrome) : ouvre l'éditeur", () => {
     const { calls, app } = mount()
     const ev = new KeyboardEvent('keydown', { key: 'Dead', bubbles: true, cancelable: true })
     Object.defineProperty(ev, 'keyCode', { value: 229 })

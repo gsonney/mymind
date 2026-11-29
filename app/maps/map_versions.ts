@@ -72,7 +72,8 @@ export class MapVersions {
       return false
     }
     try {
-      return (await this.git(['rev-parse', '--is-inside-work-tree'])).trim() === 'true'
+      const inside = await this.git(['rev-parse', '--is-inside-work-tree'])
+      return inside.trim() === 'true'
     } catch (error) {
       // rev-parse sort avec 128 hors d'un dépôt
       if (error instanceof GitCommandError && error.exitCode === 128) return false
@@ -138,6 +139,7 @@ export class MapVersions {
       if (!(error instanceof GitCommandError && error.exitCode === 1)) throw error
     }
     await this.git(['commit', '-m', message.trim(), '--', file])
-    return { status: 'committed', sha: (await this.git(['rev-parse', 'HEAD'])).trim() }
+    const head = await this.git(['rev-parse', 'HEAD'])
+    return { status: 'committed', sha: head.trim() }
   }
 }

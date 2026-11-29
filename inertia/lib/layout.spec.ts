@@ -13,7 +13,14 @@ function doc(root: MapNode): MapDocument {
 }
 function fourBranches(): MapDocument {
   const branch = (b: string, side: Side) => n(b, [n(b + '1'), n(b + '2'), n(b + '3')], side)
-  return doc(n('root', [branch('A', 'right'), branch('B', 'right'), branch('C', 'left'), branch('D', 'left')]))
+  return doc(
+    n('root', [
+      branch('A', 'right'),
+      branch('B', 'right'),
+      branch('C', 'left'),
+      branch('D', 'left'),
+    ])
+  )
 }
 
 describe('layoutMap', () => {
@@ -87,11 +94,13 @@ describe('layoutMap : sous-arbres inégaux', () => {
   const uneven = () => {
     const tall = Array.from({ length: 10 }, () => 'mot5 mot5 mot5 mot5 mot5 mot5 mot5').join('\n')
     const big: MapNode = { id: 'T', text: tall, children: [n('T1')], side: 'right' }
-    return doc(n('root', [
-      n('A', [n('A1', [n('g1'), n('g2')]), n('A2')], 'right'),
-      big,
-      n('B', [n('B1')], 'right'),
-    ]))
+    return doc(
+      n('root', [
+        n('A', [n('A1', [n('g1'), n('g2')]), n('A2')], 'right'),
+        big,
+        n('B', [n('B1')], 'right'),
+      ])
+    )
   }
 
   it('aucun chevauchement vertical (même côté, même profondeur)', () => {
