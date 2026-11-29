@@ -252,6 +252,23 @@ describe('useEditor', () => {
     expect(ed.saveState.value).toBe('saved')
   })
 
+  it('beforeunload : keepalive réussi + debounce écoulé → une seule sauvegarde, état saved, empreinte à jour', async () => {
+    const { api, ed } = await opened()
+    const calls: (string | null)[] = []
+    api.save = async (_s: string, d: MapDocument, h: string | null) => {
+      calls.push(h)
+      return { hash: 'keep-1', doc: d }
+    }
+    ed.rename('Z')
+    window.dispatchEvent(new Event('beforeunload', { cancelable: true }))
+    await vi.advanceTimersByTimeAsync(800)
+    expect(calls).toEqual(['h-a-0'])
+    expect(ed.saveState.value).toBe('saved')
+    ed.rename('Z2')
+    await vi.advanceTimersByTimeAsync(800)
+    expect(calls).toEqual(['h-a-0', 'keep-1'])
+  })
+
   it('remove sur le nœud en cours d’édition : editingId nul, sélection valide', async () => {
     const { ed } = await opened()
     ed.addChild()

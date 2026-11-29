@@ -13,10 +13,15 @@ function listeningPort(): string {
 }
 
 /** Vrai si le Host désigne l'application locale (127.0.0.1 ou localhost sur le port d'écoute). */
-export function isLocalHost(host: string | undefined): boolean {
-  const port = listeningPort()
+export function isLocalHost(host: string | undefined, port: string = listeningPort()): boolean {
   const value = (host ?? '').toLowerCase()
   return value === `127.0.0.1:${port}` || value === `localhost:${port}`
+}
+
+/** Vrai si l'en-tête Origin désigne l'application locale (`null` et les autres origines sont refusés). */
+export function isLocalOrigin(origin: string, port: string = listeningPort()): boolean {
+  const value = origin.toLowerCase()
+  return value === `http://127.0.0.1:${port}` || value === `http://localhost:${port}`
 }
 
 /** Protège les pages : refuse les Host étrangers (DNS rebinding). */
@@ -41,11 +46,7 @@ export default class LocalApiMiddleware {
       }
       const origin = request.header('origin')
       if (origin !== undefined) {
-        const port = listeningPort()
-        const o = origin.toLowerCase()
-        if (o !== `http://127.0.0.1:${port}` && o !== `http://localhost:${port}`) {
-          return response.forbidden({ error: 'forbidden' })
-        }
+        if (!isLocalOrigin(origin)) return response.forbidden({ error: 'forbidden' })
       }
       const length = request.header('content-length')
       const hasBody =
