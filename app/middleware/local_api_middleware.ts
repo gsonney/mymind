@@ -28,12 +28,25 @@ export class LocalHostMiddleware {
 }
 
 /**
- * Protège l'API locale : Host local et JSON exigé pour toute requête d'écriture avec corps (formulaires inter-sites).
+ * Protège l'API locale : Host local, refus des mutations inter-sites (Sec-Fetch-Site / Origin)
+ * et JSON exigé pour toute requête d'écriture avec corps (formulaires inter-sites).
  */
 export default class LocalApiMiddleware {
   async handle({ request, response }: HttpContext, next: NextFn) {
     if (!isLocalHost(request.header('host'))) return response.forbidden({ error: 'forbidden' })
     if (WRITE_METHODS.has(request.method())) {
+      const site = request.header('sec-fetch-site')
+      if (site !== undefined && site !== 'same-origin' && site !== 'none') {
+        return response.forbidden({ error: 'forbidden' })
+      }
+      const origin = request.header('origin')
+      if (origin !== undefined) {
+        const port = listeningPort()
+        const o = origin.toLowerCase()
+        if (o !== `http://127.0.0.1:${port}` && o !== `http://localhost:${port}`) {
+          return response.forbidden({ error: 'forbidden' })
+        }
+      }
       const length = request.header('content-length')
       const hasBody =
         (length !== undefined && length !== '0') || !!request.header('transfer-encoding')
