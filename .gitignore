@@ -27,3 +27,5 @@ yarn-error.log
 
 # Scratch de travail
 .superpowers/
+test-results/
+playwright-report/

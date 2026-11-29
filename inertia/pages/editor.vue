@@ -229,7 +229,9 @@ const target = computed(() => (ready.value ? (previewLayout.value ?? editor.layo
 const shownLayout = useAnimatedLayout(target)
 const editingNode = computed(() => {
   const id = editor.editingId.value
-  return id ? (shownLayout.value?.nodes.get(id) ?? null) : null
+  // Repli sur la mise en page cible : le champ doit exister dès la création du nœud (frappes rapides),
+  // sans attendre l'animation de mise en page.
+  return id ? (shownLayout.value?.nodes.get(id) ?? target.value?.nodes.get(id) ?? null) : null
 })
 
 const editingText = computed(() => {
@@ -250,7 +252,8 @@ useKeyboard(
 // --- Focus ------------------------------------------------------------------------
 
 function refocus() {
-  setTimeout(() => focusCanvas(), 0)
+  focusCanvas() // tout de suite : une frappe immédiate (Tab) ne doit pas déplacer le focus du bouton
+  setTimeout(() => focusCanvas(), 0) // puis après le gestionnaire du bouton (menu, champ, boîte de dialogue)
 }
 function onChromeClick(event: MouseEvent) {
   if (shouldRefocusCanvas(event)) refocus()

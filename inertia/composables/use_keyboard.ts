@@ -76,8 +76,10 @@ export function keyToCommand(e: KeyLike): KeyCommand | null {
   return isSingleChar(e.key) ? 'edit' : null
 }
 
+// addSibling : sans preventDefault, le saut de ligne de Entrée tomberait dans le champ qui vient de naître.
 const PREVENT = new Set<KeyCommand>([
   'addChild',
+  'addSibling',
   'toggleCollapse',
   'up',
   'down',
